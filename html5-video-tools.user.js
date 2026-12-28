@@ -77,8 +77,8 @@
 // @connect    *
 // @namespace  https://greasyfork.org/users/7036
 // @license    MIT
-// @downloadURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js?v=2.2.1
-// @updateURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js?v=2.2.1
+// @downloadURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js
+// @updateURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js
 // ==/UserScript==
 
 'use strict';
@@ -1707,7 +1707,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       '',
       '【硬性规则】',
       '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
-      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.1），并把头部 @updateURL / @downloadURL 末尾的 ?v= 同步改成新版本号（如 ?v=2.2.2），否则 raw.githubusercontent.com 有约 5 分钟缓存会拿到旧文件。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.1，例如 2.2.1 → 2.2.2）。注意 raw.githubusercontent.com 有约 5 分钟 CDN 缓存，push 后立刻打开链接可能还是旧文件，属正常现象。',
       '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
       '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
       '',
