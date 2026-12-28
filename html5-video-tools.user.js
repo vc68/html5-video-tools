@@ -27,7 +27,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.1.1
+// @version    2.2.0
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -817,7 +817,7 @@ const app = {
 		for (const i of this.rawProps.keys()) this.rawProps.set(i,
 			Reflect.getOwnPropertyDescriptor(HTMLMediaElement.prototype, i));
 		this.vList = d.getElementsByTagName('video');
-		const fn = e => cfg.cssMV ? e.matches(cfg.cssMV) : e.offsetWidth > 9;
+		const fn = e => cfg.cssMV ? e.matches(cfg.cssMV) : (cfg.generic ? (e.offsetWidth > 9 && !!(e.currentSrc || e.src || e.srcObject)) : e.offsetWidth > 9);
 		this.findMV = find.bind(this.vList, fn);
 		this.timer = polling(e => {
 			v = e;
@@ -1102,6 +1102,76 @@ if (router[u]) {
 }
 if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.test(path);
 
+// ===== HLS 缓冲增强（document-start 包装 window.Hls，调大 hls.js 前向缓冲） start =====
+(function () {
+  var pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+  var CFG = { maxBufferLength: 120, maxMaxBufferLength: 600, maxBufferSize: 200 * 1000 * 1000, startFragPrefetch: true };
+  var raw = null, instances = [];
+  function enabled() { try { return GM_getValue('hlsBoost', true) !== false; } catch (e) { return true; } }
+  function mergeCfg(cfg) {
+    var c = {};
+    try { if (cfg && typeof cfg === 'object') for (var k in cfg) c[k] = cfg[k]; } catch (e) {}
+    if (enabled()) for (var k2 in CFG) c[k2] = CFG[k2];
+    return c;
+  }
+  function patchDefault(Hls) {
+    try {
+      var d = Hls.DefaultConfig;
+      if (d && typeof d === 'object' && enabled()) for (var k in CFG) d[k] = CFG[k];
+    } catch (e) {}
+  }
+  function wrap(Hls) {
+    if (typeof Hls !== 'function' || Hls.__gmHlsWrapped) return Hls;
+    patchDefault(Hls);
+    function W(cfg) {
+      var inst = new Hls(mergeCfg(cfg));
+      try {
+        instances.push(inst);
+        if (instances.length > 20) instances.shift();
+        if (Hls.Events && inst.on) {
+          inst.on(Hls.Events.MANIFEST_PARSED, function (e, data) {
+            if (data && data.details && data.details.live) {
+              try { inst.config.maxBufferLength = Math.min(inst.config.maxBufferLength || 30, 30); } catch (x) {}
+            }
+          });
+        }
+      } catch (e) {}
+      return inst;
+    }
+    W.__gmHlsWrapped = true;
+    try { W.prototype = Hls.prototype; } catch (e) {}
+    try {
+      Object.getOwnPropertyNames(Hls).forEach(function (k) {
+        if (k === 'prototype' || k === 'length' || k === 'name') return;
+        try { Object.defineProperty(W, k, Object.getOwnPropertyDescriptor(Hls, k)); } catch (e) { try { W[k] = Hls[k]; } catch (x) {} }
+      });
+    } catch (e) {}
+    return W;
+  }
+  function install() {
+    try {
+      var cur = pw.Hls;
+      if (cur) { raw = wrap(cur); if (raw !== cur) pw.Hls = raw; return; }
+      Object.defineProperty(pw, 'Hls', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return raw; },
+        set: function (val) { raw = wrap(val); }
+      });
+    } catch (e) {}
+  }
+  install();
+  try { pw.__gmHlsBoost = function () { return { enabled: enabled(), wrapped: !!(raw && raw.__gmHlsWrapped), instances: instances.length, cfg: CFG, version: raw && raw.version || null }; }; } catch (e) {}
+  try {
+    GM_registerMenuCommand('HLS 缓冲增强(hls.js)：' + (enabled() ? '开' : '关') + '（点击切换）', function () {
+      var on = enabled();
+      GM_setValue('hlsBoost', !on);
+      alert('HLS 缓冲增强已' + (on ? '关闭' : '开启') + '，刷新页面生效');
+    });
+  } catch (e) {}
+})();
+// ===== HLS 缓冲增强 end =====
+
 // ===== 预加载模块（整段并行预载 → 本地 Blob 源） start =====
 (function () {
   'use strict';
@@ -1331,9 +1401,11 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     var best = null, ba = 0;
     for (var i = 0; i < vs.length; i++) {
       var v = vs[i], a = (v.clientWidth || 0) * (v.clientHeight || 0);
+      if (a < 200 * 100) continue;                  // 跳过缩略图/广告小窗
+      if (!(v.currentSrc || v.src || v.srcObject)) continue; // 跳过还没地址的占位 video
       if (a > ba) { ba = a; best = v; }
     }
-    return ba >= 200 * 100 ? best : null;   // 跳过缩略图/广告小窗
+    return best;
   }
 
   var lastChecked = '', lastNote = '';
@@ -1342,7 +1414,11 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     try {
       var v = pickVideo();
       if (!v) {
-        if (!S.active && !S.swapped && document.getElementsByTagName('video').length) noteOnce('跳过: 没有足够大的视频(需≥200x100)');
+        if (!S.active && !S.swapped) {
+          var vs = document.getElementsByTagName('video'), big = false;
+          for (var vi = 0; vi < vs.length; vi++) { if ((vs[vi].clientWidth || 0) * (vs[vi].clientHeight || 0) >= 200 * 100) { big = true; break; } }
+          if (big) noteOnce('等待: 视频还没有地址(src)'); else if (vs.length) noteOnce('跳过: 没有足够大的视频(需≥200x100)');
+        }
         return;
       }
       var src = v.currentSrc || v.src || '';
@@ -1488,6 +1564,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       video: videoInfo,
       hotkeys: { count: (typeof actList !== 'undefined' && actList.size) || 0, keys: keys },
       preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; return GM_getValue('autoPreload', true) !== false; } catch (e) { return '?'; } })(), state: (function () { try { return document.documentElement.getAttribute('data-gm-preload') || '无'; } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      hlsBoost: (function () { try { var pw2 = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window; return pw2.__gmHlsBoost ? pw2.__gmHlsBoost() : null; } catch (e) { return null; } })(),
       playerLibs: (function () {
         var pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window, r = {};
         ['Hls', 'dashjs', 'videojs', 'DPlayer', 'Artplayer', 'xgplayer', 'Plyr', 'flvjs', 'mpegts', 'shaka'].forEach(function (k) {
@@ -1618,18 +1695,19 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       '- 仓库：https://github.com/vc68/html5-video-tools （public，可用 gh / curl 访问）',
       '- 唯一主脚本：html5-video-tools.user.js；固定安装/更新链接：https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js 。能联网就先读取该文件全文和 README.md，在最新版基础上改；不能联网就明确说明，并给出可直接落地的补丁代码。',
       '- 脚本来源：Greasy Fork「HTML5视频播放工具」（原作者 xinggsf，MIT）的副本 + 用户改动：ASCII 文件名、@updateURL/@downloadURL 指向本仓库、2.1.0 起 @match *://*/* 全站注入且已去掉 Vue/jQuery @require（脚本自包含）、非 router 站点走「通用模式」（页面出现 video 才激活，热键仅在播放中接管）、尾部「预加载模块」（// ===== 预加载模块 start/end =====：GM_xmlhttpRequest 6 并发 8MB 分片整段预载直链视频 → Blob → 无缝替换 video.src，默认全站自动开启，preloadHosts[host] / autoPreload 可关，MSE blob 流不支持）、「自诊断模块」（// ===== 自诊断模块 start/end =====，本报告即由它生成）。',
-      '- 结构：元数据块 → MSG/i18n → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象 → actList 快捷键表 → 预加载模块 → 自诊断模块。',
+      '- 2.2.0 起另有「HLS 缓冲增强」模块（// ===== HLS 缓冲增强 start/end =====）：document-start 拦截 window.Hls 赋值并包装构造函数，给 hls.js 实例注入 maxBufferLength=120 / maxMaxBufferLength=600 / maxBufferSize=200MB / startFragPrefetch=true（直播自动压回 30s），对 DPlayer/Artplayer/Video.js 等使用 hls.js 的 MSE 站点生效。',
+      '- 结构：元数据块 → MSG/i18n → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象 → actList 快捷键表 → HLS 缓冲增强 → 预加载模块 → 自诊断模块。',
       '',
       '【排障顺序（先对号入座）】',
       '1. [URL 规则匹配] 不匹配或被排除 → 脚本未注入 → 修 @match/@exclude（2.1.0 起有 *://*/*，一般不会发生）。',
       '2. app.inited=false / video=null / 尺寸 0x0 / inShadow=true / err 非空 → 找 video 查找或激活逻辑问题。',
-      '3. 预载问题：先看 preload.state（跳过/关闭原因：MSE blob 分片流不支持整段预载 / 自动预载已关 / Content-Type 非视频 / HTTP 403 / 文件过大 / 视频太小 等）、preload.auto、HUD 是否出现。MSE 分片流站点（blob: 源，如 DPlayer+hls.js、YouTube、B站）不能整段预载；若要优化其缓冲，可考虑 hook 页面 hls.js/dash.js 的缓冲参数（如 maxBufferLength / bufferTimeAtTopQuality），并参考 mediaRequests 的分片大小/耗时估算吞吐。',
+      '3. 预载问题：先看 preload.state（跳过/关闭原因：MSE blob 分片流不支持整段预载 / 等待视频地址 / 自动预载已关 / Content-Type 非视频 / HTTP 403 / 文件过大 / 视频太小 等）、preload.auto、HUD 是否出现。MSE 分片流站点（blob: 源，如 DPlayer+hls.js、YouTube、B站）不能整段预载，改由 HLS 缓冲增强处理：看 HLS缓冲增强 行（wrapped=true 表示已包装 hls.js、instances 为已创建实例数）、页面播放器库 是否有 Hls、mediaRequests 的分片大小/耗时估算吞吐。若 hlsBoost.wrapped=false 或 Hls 未被页面暴露/不是 hls.js（如自研 wasm 播放器），说明该站不能靠 hls.js 参数提速。',
       '4. 通用站点热键无效 → 通用模式仅在播放中接管按键（v.paused 时不拦截），确认是否符合预期。',
       '5. 时间线/JS错误/Promise拒绝/本站资源加载失败 有异常栈 → 修对应代码；「第三方资源失败(非脚本依赖)」是站点自己的统计/分享脚本被拦，与主脚本无关。',
       '',
       '【硬性规则】',
       '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
-      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.1.1，例如 2.1.1 → 2.1.2）。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.0，例如 2.2.0 → 2.2.1）。',
       '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
       '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
       '',
@@ -1672,6 +1750,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     var pl = snap.preload || {};
     L('预载', 'auto=' + pl.auto + ' state=' + (pl.state || '无') + ' hud=' + (pl.hud || 'null'));
     L('页面播放器库', JSON.stringify(snap.playerLibs || {}));
+    L('HLS缓冲增强', JSON.stringify(snap.hlsBoost || null));
     var mr = snap.mediaRequests || {};
     if (mr.error) L('媒体请求', '采集失败: ' + mr.error);
     else {
