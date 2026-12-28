@@ -28,7 +28,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.0.5
+// @version    2.0.6
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -1056,7 +1056,17 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
   var CONNS = 4;                 // 并发连接数
   var MAX_SIZE = 2.2e9;          // 超过约 2.2GB 不整段预载（Blob 太大）
   var MP4_RE = /\.(mp4|m4v|webm|mov)(\/|\?|#|$)/i;
-  var AUTO_DEFAULT = /whoreshub\.com$/i.test(location.hostname);   // 仅 whoreshub 默认自动预载，其他站点需在菜单里手动开启
+  // 自动预载开关优先级：本网站单独设置(preloadHosts[host]) > 全局默认(autoPreload: true/false) > 内置默认(仅 whoreshub)
+  function autoPreloadOn() {
+    try {
+      var map = GM_getValue('preloadHosts', {});
+      if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname];
+      var g = GM_getValue('autoPreload', null);
+      if (g === true) return true;
+      if (g === false) return false;
+      return /whoreshub\.com$/i.test(location.hostname);
+    } catch (e) { return false; }
+  }
 
   var S = {
     src: '', total: 0, parts: null, received: 0, remaining: 0,
@@ -1277,7 +1287,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       if (!MP4_RE.test(src)) return;
       if (src === S.src && (S.active || S.swapped)) return;
       if (src === lastChecked && !S.active) return;
-      if (GM_getValue('autoPreload', AUTO_DEFAULT) === false) return;
+      if (!autoPreloadOn()) return;
       lastChecked = src;
       if (document.visibilityState === 'hidden') return;
       startPreload(v, src);
@@ -1297,10 +1307,18 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     });
     GM_registerMenuCommand('取消预载', function () { if (S.active) cancel('已取消预载'); });
     GM_registerMenuCommand('切回原始视频地址', restoreOriginal);
-    GM_registerMenuCommand((GM_getValue('autoPreload', AUTO_DEFAULT) ? '关闭' : '开启') + '自动预载', function () {
-      var cur = GM_getValue('autoPreload', AUTO_DEFAULT);
-      GM_setValue('autoPreload', !cur);
-      alert('自动预载已' + (!cur ? '开启' : '关闭') + '，刷新页面生效');
+    GM_registerMenuCommand('本网站自动预载：' + (autoPreloadOn() ? '开' : '关') + '（点击切换）', function () {
+      var cur = autoPreloadOn();
+      var map = GM_getValue('preloadHosts', {});
+      if (!map || typeof map !== 'object') map = {};
+      map[location.hostname] = !cur;
+      GM_setValue('preloadHosts', map);
+      alert('已设置：' + location.hostname + ' 自动预载 ' + (!cur ? '开启' : '关闭') + '，刷新页面生效');
+    });
+    GM_registerMenuCommand('所有网站默认自动预载：' + (GM_getValue('autoPreload', null) === true ? '开' : '关') + '（点击切换）', function () {
+      var g = GM_getValue('autoPreload', null);
+      GM_setValue('autoPreload', g === true ? false : true);
+      alert('全局默认自动预载已' + (g === true ? '关闭' : '开启') + '（单独设置过的网站不受影响），刷新页面生效');
     });
   } catch (e) {}
 })();
@@ -1395,7 +1413,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       app: { inited: !!(typeof app !== 'undefined' && app.timer), vCount: (app && app.vList && app.vList.length) || 0, findMV: !!(app && app.findMV), mvShell: shell, rawProps: (app && app.rawProps && app.rawProps.size) || 0, bodyReady: !!by },
       video: videoInfo,
       hotkeys: { count: (typeof actList !== 'undefined' && actList.size) || 0, keys: keys },
-      preload: { auto: (function () { try { return GM_getValue('autoPreload', /whoreshub\.com$/i.test(location.hostname)); } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; var g = GM_getValue('autoPreload', null); if (g === true) return true; if (g === false) return false; return /whoreshub\.com$/i.test(location.hostname); } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
       cfg: cfgSafe, playerScripts: pscripts, logs: ring.slice(-45)
     };
   }

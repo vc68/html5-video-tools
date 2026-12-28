@@ -19,8 +19,8 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 
 - 适用：`www.whoreshub.com` 等 KVS（`kt_player.js`）直链 MP4 页面
 - 原理：页面出现直链 MP4 地址后，自动用 `GM_xmlhttpRequest`（不受 CORS 限制）以 4 并发、8MB 分片把整段视频预载到本地 Blob；右下角 HUD 显示 `预载中 45% · 已下/总大小 · 速度`；完成后无缝切换到本地 `blob:` 源（保留当前进度、倍速、音量、播放状态），之后任意拖动进度条都不卡
-- 默认行为：**仅 whoreshub.com 自动开启**；其他站点默认不自动预载，可在 Tampermonkey 菜单里手动「重新预载当前视频」或「开启自动预载」（开关为全局，对所有站点生效）
-- 菜单项：重新预载当前视频 / 取消预载 / 切回原始视频地址 / 开启·关闭自动预载；点击右下角 HUD 可取消预载
+- 默认行为：**仅 whoreshub.com 自动开启**；其他站点可在 Tampermonkey 菜单里点「本网站自动预载」（按站点记忆）或「所有网站默认自动预载」，也可手动「重新预载当前视频」
+- 菜单项：重新预载当前视频 / 取消预载 / 切回原始视频地址 / 本网站自动预载（开·关）/ 所有网站默认自动预载（开·关）；点击右下角 HUD 可取消预载
 - 限制：2.5 小时 480p 整段约 1GB 量级，需要下载几分钟并占用等量磁盘缓存（Blob 落盘，不占内存）；超过 2.2GB 自动跳过；下载期间与在线播放共用带宽；链接过期（HTTP 403）会提示刷新页面重试
 
 ## 配套书签（`video-diag/`）
@@ -31,8 +31,17 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 - **🩺 脚本诊断**（脚本没生效 / 功能失效 / 报错）：比对当前 URL 与主脚本 `@match/@include/@exclude` 规则 + 读取脚本沙箱内「自诊断模块」（2.0.5 起内置）的状态快照（版本、router 适配、app 状态、video 状态、预载状态、事件时间线、JS 错误/Promise 拒绝/资源加载失败日志）+ 页面侧痕迹
 - 重新生成书签：`python video-diag/build.py`（会从主脚本头部提取最新 `@match` 规则注入脚本诊断书签）
 
+## 未适配的网站怎么办
+
+1. **让 AI 适配（推荐）**：在目标站点点 📋 视频诊断，整段贴给 AI。报告里有 `建议@match`、`路径模式`、播放器/源类型/CORS 情况，AI 会给主脚本补 `@match`（必要时加 `router` 选择器）并推仓库；Tampermonkey 里点「检查更新」即可。
+2. **想立刻用、不等更新**：Tampermonkey 管理面板 → 「HTML5视频播放工具」→ 设置 → 「用户匹配」添加 `https://站点域名/*` → 刷新页面。脚本核心功能（快捷键/截图/画中画/网页全屏/逐帧/调速）对任意带 `<video>` 的站点走通用逻辑，不需要 router；预载加速在 Tampermonkey 菜单点「本网站自动预载」开一下即可（2.0.6 起按站点记忆）。
+3. 只有全屏/下一集按钮选择器不匹配时才需要 `router` 特化，把 📋 视频诊断的结果交给 AI 补即可。
+
+> 为什么不做成浏览器扩展：油猴脚本一个文件 + 固定链接就能自动更新，AI 改完 push 即生效；扩展需要打包/重载或商店审核，还要维护 Chrome/Firefox 两套。等确实需要摆脱 Tampermonkey、离线打包 Vue/jQuery（避免 jsdelivr 被墙）、请求拦截或独立弹窗 UI 时，再把现有代码迁成 MV3 内容脚本更合适。
+
 ## 更新记录
 
+- **2.0.6**：预载自动开关改为三级：本网站单独设置（`preloadHosts[host]`）> 全局默认（`autoPreload`）> 内置默认（仅 whoreshub）；菜单新增「本网站自动预载」「所有网站默认自动预载」
 - **2.0.5**：主脚本尾部追加「自诊断模块」（事件时间线 + 错误日志 + 状态快照，供「脚本诊断」书签查询）；新增「脚本诊断」书签，安装页改为双书签
 - **2.0.4**：把预加载模块合并进主脚本（新增 `@grant GM_xmlhttpRequest`、`@connect *`），whoreshub 默认自动预载；删除独立的 `video-preload.user.js`
 - 2.0.3：新增 `@match` 规则 `https://www.whoreshub.com/*`、`https://whoreshub.com/*`（此前在该站不生效，是因为页面 URL 不匹配任何 `@match` / `@include`，脚本根本没被注入）
