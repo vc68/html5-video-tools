@@ -27,7 +27,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.2.2
+// @version    2.2.3
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -1117,7 +1117,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
 // ===== HLS 缓冲增强（document-start 包装 window.Hls，调大 hls.js 前向缓冲） start =====
 (function () {
   var pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-  var CFG = { maxBufferLength: 120, maxMaxBufferLength: 600, maxBufferSize: 200 * 1000 * 1000, startFragPrefetch: true };
+  var CFG = { maxBufferLength: 120, maxMaxBufferLength: 600, maxBufferSize: 200 * 1000 * 1000, startFragPrefetch: true, testBandwidth: false };
   var raw = null, instances = [];
   function enabled() { try { return GM_getValue('hlsBoost', true) !== false; } catch (e) { return true; } }
   function mergeCfg(cfg) {
@@ -1721,7 +1721,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       '',
       '【硬性规则】',
       '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
-      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.2，例如 2.2.2 → 2.2.3）。注意 raw.githubusercontent.com 有约 5 分钟 CDN 缓存，push 后立刻打开链接可能还是旧文件，属正常现象。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.3，例如 2.2.3 → 2.2.4）。注意 raw.githubusercontent.com 有约 5 分钟 CDN 缓存，push 后立刻打开链接可能还是旧文件，属正常现象。',
       '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
       '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
       '',
