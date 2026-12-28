@@ -23,8 +23,17 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 - 菜单项：重新预载当前视频 / 取消预载 / 切回原始视频地址 / 开启·关闭自动预载；点击右下角 HUD 可取消预载
 - 限制：2.5 小时 480p 整段约 1GB 量级，需要下载几分钟并占用等量磁盘缓存（Blob 落盘，不占内存）；超过 2.2GB 自动跳过；下载期间与在线播放共用带宽；链接过期（HTTP 403）会提示刷新页面重试
 
+## 配套书签（`video-diag/`）
+
+安装页：打开 `video-diag/install.html`，把两个按钮拖到书签栏。两个书签点一下都会把「给 AI 的完整提示词 + 诊断数据」复制到剪贴板，发给任何 AI、任何新对话都能直接改主脚本。
+
+- **📋 视频诊断**（站点没适配 / 缓冲慢 / 拖动卡）：采集站点、建议 `@match`、播放器、源类型、CORS 探测、3 秒缓冲观测、自动拖动测速（跳到 +300s 再恢复）、媒体请求
+- **🩺 脚本诊断**（脚本没生效 / 功能失效 / 报错）：比对当前 URL 与主脚本 `@match/@include/@exclude` 规则 + 读取脚本沙箱内「自诊断模块」（2.0.5 起内置）的状态快照（版本、router 适配、app 状态、video 状态、预载状态、事件时间线、JS 错误/Promise 拒绝/资源加载失败日志）+ 页面侧痕迹
+- 重新生成书签：`python video-diag/build.py`（会从主脚本头部提取最新 `@match` 规则注入脚本诊断书签）
+
 ## 更新记录
 
+- **2.0.5**：主脚本尾部追加「自诊断模块」（事件时间线 + 错误日志 + 状态快照，供「脚本诊断」书签查询）；新增「脚本诊断」书签，安装页改为双书签
 - **2.0.4**：把预加载模块合并进主脚本（新增 `@grant GM_xmlhttpRequest`、`@connect *`），whoreshub 默认自动预载；删除独立的 `video-preload.user.js`
 - 2.0.3：新增 `@match` 规则 `https://www.whoreshub.com/*`、`https://whoreshub.com/*`（此前在该站不生效，是因为页面 URL 不匹配任何 `@match` / `@include`，脚本根本没被注入）
 - 2.0.2+ 仓库改动：文件名改为 ASCII、`@downloadURL` / `@updateURL` 指向本仓库
@@ -52,7 +61,7 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 | 文件 | 说明 |
 | --- | --- |
 | `html5-video-tools.user.js` | 主脚本：快捷键 / 截图 / 画中画 / 网页全屏 / 缓存视频 + 预加载加速（固定链接指向它） |
-| `video-diag/` | 配套的视频诊断书签 v3：采集站点/播放器/视频源/CORS 探测/3 秒缓冲观测/自动拖动测速/媒体请求，输出「可直接粘贴给 AI」的适配优化报告（安装页 `install.html`、源码 `diag-src.js`） |
+| `video-diag/` | 配套书签安装页 `install.html` + 两个书签源码（`diag-src.js` 视频诊断、`script-diag.tpl.js` 脚本诊断）+ 构建脚本 `build.py` |
 | `LICENSE` | MIT 许可证全文 |
 
 ## 功能简介（主脚本）

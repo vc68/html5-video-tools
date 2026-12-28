@@ -36,7 +36,7 @@
     '- 仓库：https://github.com/vc68/html5-video-tools （public，可用 gh / curl 访问）',
     '- 唯一主脚本：html5-video-tools.user.js；固定安装/更新链接：https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js 。能联网就先读取该文件全文和 README.md，在最新版基础上改；不能联网就明确说明，并给出可直接落地的补丁代码。',
     '- 脚本来源：Greasy Fork「HTML5视频播放工具」（原作者 xinggsf，MIT）的副本 + 用户改动：ASCII 文件名、@updateURL/@downloadURL 指向本仓库、追加若干 @match、尾部追加「预加载模块」（标记 // ===== 预加载模块 ... start/end =====；GM_xmlhttpRequest 4 并发 8MB 分片整段预载直链 MP4 → Blob → 无缝替换 video.src；右下角 HUD；AUTO_DEFAULT 仅 whoreshub 默认自动开启）。',
-    '- 结构：顶部元数据块 → MSG/i18n 文案 → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象（init/hotKey/checkUI 等）→ actList 快捷键表 → 尾部预加载模块。',
+    '- 结构：顶部元数据块 → MSG/i18n 文案 → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象（init/hotKey/checkUI 等）→ actList 快捷键表 → 预加载模块 → 自诊断模块（// ===== 自诊断模块 ... start/end =====，2.0.5 起；document 事件 gm-h5-diag-req + #gm-h5-diag-out 响应书签查询）。',
     '',
     '【硬性规则】',
     '1. 所有新功能/站点适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',

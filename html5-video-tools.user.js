@@ -28,7 +28,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.0.4
+// @version    2.0.5
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -1305,3 +1305,115 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
   } catch (e) {}
 })();
 // ===== 预加载模块 end =====
+
+// ===== 自诊断模块（供「脚本诊断」书签查询：状态快照 + 事件时间线 + 错误日志） start =====
+(function () {
+  var ring = [];
+  function ts() { var d = new Date(); return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0'); }
+  function push(kind, msg) {
+    try {
+      ring.push(ts() + ' [' + kind + '] ' + String(msg == null ? '' : msg).replace(/\s+/g, ' ').slice(0, 280));
+      if (ring.length > 60) ring.shift();
+    } catch (e) {}
+  }
+  try {
+    var uw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    uw.addEventListener('error', function (e) {
+      try {
+        var tg = e && e.target;
+        if (tg && tg !== uw && tg !== window && tg.tagName && /^(SCRIPT|LINK|IMG)$/.test(tg.tagName)) {
+          push('资源加载失败', tg.tagName + ' ' + String(tg.src || tg.href || '').slice(0, 130));
+          return;
+        }
+        push('JS错误', (e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno);
+      } catch (x) {}
+    }, true);
+    uw.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      push('Promise拒绝', r && (r.stack || r.message) || r);
+    });
+  } catch (e) {}
+
+  push('自诊断', '模块加载，脚本 v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?'));
+
+  var lastSig = '';
+  function sig() {
+    try {
+      var vv = (typeof v !== 'undefined' && v) ? v : null;
+      var hud = document.getElementById('gm-vp-hud');
+      var sh = (typeof cfg !== 'undefined' && cfg) ? cfg.mvShell : null;
+      return [
+        vv && vv.isConnected ? 'V' : 'v-',
+        vv ? (vv.currentSrc || vv.src || '').split('?')[0].slice(-42) : '',
+        vv ? vv.readyState : '',
+        sh ? 'shell' : 'no-shell',
+        hud ? 'HUD:' + hud.textContent.slice(0, 20) : ''
+      ].join('|');
+    } catch (e) { return 'ERR'; }
+  }
+  setInterval(function () {
+    try { var s = sig(); if (s !== lastSig) { lastSig = s; push('状态', s); } } catch (e) {}
+  }, 1000);
+
+  function snapshot(id) {
+    var vv = null;
+    try { vv = (typeof v !== 'undefined') ? v : null; } catch (e) {}
+    var videoInfo = null;
+    if (vv) {
+      var src = vv.currentSrc || vv.src || '';
+      var b = vv.buffered, end = b.length ? b.end(b.length - 1) : 0;
+      videoInfo = {
+        connected: !!vv.isConnected, size: (vv.clientWidth || 0) + 'x' + (vv.clientHeight || 0),
+        srcType: /^blob:/.test(src) ? 'MSE(blob)' : /^https?:/.test(src) ? '直链' : src ? '其他' : '无',
+        src: src.replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 150),
+        readyState: vv.readyState, networkState: vv.networkState, paused: vv.paused, ended: vv.ended,
+        error: vv.error ? vv.error.code + '(' + vv.error.message + ')' : null,
+        currentTime: +vv.currentTime.toFixed(1),
+        duration: isFinite(vv.duration) ? +vv.duration.toFixed(1) : String(vv.duration),
+        rate: vv.playbackRate, res: (vv.videoWidth || 0) + 'x' + (vv.videoHeight || 0),
+        ahead: +Math.max(0, end - vv.currentTime).toFixed(1),
+        preload: vv.preload, inShadow: !!(vv.getRootNode && vv.getRootNode() instanceof ShadowRoot)
+      };
+    }
+    var cfgSafe = {};
+    try { for (var k in cfg) { var x = cfg[k]; cfgSafe[k] = x === null ? null : (typeof x === 'string') ? x.slice(0, 70) : (typeof x === 'boolean' || typeof x === 'number') ? x : typeof x; } } catch (e) {}
+    var shell = null;
+    try {
+      var sh = cfg && cfg.mvShell;
+      if (sh && sh.tagName) shell = sh.tagName.toLowerCase() + (sh.id ? '#' + sh.id : '') + (sh.className && typeof sh.className === 'string' ? '.' + sh.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + (sh.isConnected ? '' : ' (已脱离DOM)');
+      else if (sh) shell = String(sh).slice(0, 80);
+    } catch (e) {}
+    var hud = document.getElementById('gm-vp-hud');
+    var pscripts = [];
+    try { var ss = document.querySelectorAll('script[src]'); for (var i = 0; i < ss.length && pscripts.length < 6; i++) { if (/player|video|hls|dash|kt_/i.test(ss[i].src)) pscripts.push(ss[i].src.replace(/^https?:\/\//, '').slice(0, 80)); } } catch (e) {}
+    var keys = '?';
+    try { keys = []; actList.forEach(function (_, kk) { keys.push(kk); }); keys = keys.join(','); } catch (e) {}
+    return {
+      id: id, time: new Date().toLocaleString('zh-CN'),
+      script: { name: (GM_info.script && GM_info.script.name) || '', version: (GM_info.script && GM_info.script.version) || '', api: { xhr: typeof GM_xmlhttpRequest, menu: typeof GM_registerMenuCommand, get: typeof GM_getValue } },
+      page: { url: location.href.slice(0, 200), host: host, path: String(path || '').slice(0, 120), title: (document.title || '').slice(0, 60), routerKey: u, hasRouter: !!(typeof router !== 'undefined' && router[u]), isLive: !!(cfg && cfg.isLive) },
+      app: { inited: !!(typeof app !== 'undefined' && app.timer), vCount: (app && app.vList && app.vList.length) || 0, findMV: !!(app && app.findMV), mvShell: shell, rawProps: (app && app.rawProps && app.rawProps.size) || 0, bodyReady: !!by },
+      video: videoInfo,
+      hotkeys: { count: (typeof actList !== 'undefined' && actList.size) || 0, keys: keys },
+      preload: { auto: (function () { try { return GM_getValue('autoPreload', /whoreshub\.com$/i.test(location.hostname)); } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      cfg: cfgSafe, playerScripts: pscripts, logs: ring.slice(-45)
+    };
+  }
+  function respond(id) {
+    var el = document.getElementById('gm-h5-diag-out');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'gm-h5-diag-out';
+      el.style.display = 'none';
+      (document.documentElement || document.body).appendChild(el);
+    }
+    var json;
+    try { json = JSON.stringify(snapshot(id)); } catch (e) { json = JSON.stringify({ id: id, error: 'snapshot失败: ' + e.message }); }
+    el.setAttribute('data-id', String(id));
+    el.textContent = json;
+    return json;
+  }
+  try { document.addEventListener('gm-h5-diag-req', function () { var id = ''; try { id = (typeof unsafeWindow !== 'undefined' && unsafeWindow.__gmH5DiagReq) || ''; } catch (e) {} respond(id); }, false); } catch (e) {}
+  try { if (typeof unsafeWindow !== 'undefined') unsafeWindow.__gmH5DiagPing = function (id) { return respond(id); }; } catch (e) {}
+})();
+// ===== 自诊断模块 end =====

@@ -3,26 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>视频缓冲诊断 · 书签安装</title>
+<title>视频诊断 · 书签安装</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; font: 15px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 36px 24px 60px; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 36px 24px 60px; }
   h1 { font-size: 24px; margin: 0 0 6px; }
   .sub { color: #59636e; margin: 0 0 26px; }
   .card { background: #fff; border: 1px solid #d1d9e0; border-radius: 12px; padding: 22px 24px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .card h3 { font-size: 15px; margin: 18px 0 10px; }
   .bm { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; background: #0969da; color: #fff; font-weight: 600; font-size: 16px; border-radius: 10px; text-decoration: none; cursor: grab; user-select: none; }
+  .bm.alt { background: #1a7f37; }
   .bm:active { cursor: grabbing; }
-  .bm:hover { background: #0858b9; }
+  .bm:hover { filter: brightness(1.08); }
   ol { margin: 0; padding-left: 22px; }
   li { margin: 6px 0; }
   code { background: #eff1f3; padding: 1px 6px; border-radius: 5px; font: 13px Consolas, Menlo, monospace; }
-  textarea { width: 100%; height: 120px; box-sizing: border-box; margin-top: 10px; font: 12px/1.5 Consolas, Menlo, monospace; background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 8px; padding: 10px; resize: vertical; }
+  textarea { width: 100%; height: 92px; box-sizing: border-box; margin-top: 10px; font: 12px/1.5 Consolas, Menlo, monospace; background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 8px; padding: 10px; resize: vertical; }
   button { margin-top: 10px; padding: 8px 16px; border-radius: 8px; border: 1px solid #d1d9e0; background: #fff; font-size: 14px; cursor: pointer; }
   button:hover { background: #f3f4f6; }
   .tip { font-size: 13px; color: #59636e; }
   .ok { color: #1a7f37; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d1d9e0; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; font-weight: 600; }
   @media (prefers-color-scheme: dark) {
     body { background: #0d1117; color: #e6edf3; }
     .sub, .tip { color: #8b949e; }
@@ -31,56 +36,69 @@
     textarea { background: #0d1117; color: #e6edf3; border-color: #30363d; }
     button { background: #21262d; color: #e6edf3; border-color: #30363d; }
     button:hover { background: #30363d; }
+    th, td { border-color: #30363d; }
+    th { background: #21262d; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>视频缓冲诊断书签</h1>
-  <p class="sub">在播放视频的页面点一下，自动采集站点/播放器/视频源/缓冲观测/拖动测速/CORS 探测等数据，并拼上<b>完整的任务提示词</b>（项目仓库、主脚本固定链接、脚本结构、硬性更新规则、输出要求）一起复制到剪贴板——粘贴给任何 AI、任何新对话，它都能直接动手改脚本。</p>
+  <h1>视频诊断书签（两个）</h1>
+  <p class="sub">每个书签点一下都会把「给 AI 的完整提示词 + 诊断数据」复制到剪贴板，粘贴给任何 AI、任何新对话，它都能直接动手改你的主脚本（仓库 <code>vc68/html5-video-tools</code>）。</p>
 
   <div class="card">
-    <h2>① 安装（二选一）</h2>
-    <p style="margin:0 0 12px"><a class="bm" id="bm" href="#">📋 视频诊断</a></p>
-    <p class="tip" style="margin:0 0 10px">把上面的蓝色按钮 <b>直接拖到浏览器书签栏</b>（Chrome / Edge / Firefox 都行）。</p>
-    <ol>
-      <li>显示书签栏：<code>Ctrl+Shift+B</code>（Chrome/Edge）</li>
-      <li>拖动按钮到书签栏，松手即可</li>
-      <li>拖不动的话：点下方“复制书签代码”，再在书签栏右键 → 添加网页（或书签管理器 → 添加），名称填 <code>视频诊断</code>，网址栏粘贴</li>
-    </ol>
+    <h2>① 安装：把按钮拖到浏览器书签栏（Chrome / Edge / Firefox）</h2>
+    <p class="tip" style="margin:0 0 8px">显示书签栏：<code>Ctrl+Shift+B</code>。拖不动就点“复制书签代码”，再到书签栏右键 → 添加网页，名称自定，网址栏粘贴。</p>
+
+    <h3>📋 视频诊断 —— 站点没适配 / 缓冲慢 / 拖动卡</h3>
+    <p style="margin:0 0 10px"><a class="bm" id="bm" href="#">📋 视频诊断</a></p>
     <button id="copyBtn">复制书签代码</button>
     <span id="msg" class="tip" style="margin-left:10px"></span>
     <textarea id="code" readonly></textarea>
+    <p class="tip">采集：站点/建议 @match/播放器/视频源/CORS 探测/3 秒缓冲观测/自动拖动测速/媒体请求。点后等约 6~8 秒（期间会短暂跳到 +300 秒再自动恢复原进度）。</p>
+
+    <h3>🩺 脚本诊断 —— 油猴脚本好像没生效 / 功能失效 / 报错</h3>
+    <p style="margin:0 0 10px"><a class="bm alt" id="bm2" href="#">🩺 脚本诊断</a></p>
+    <button id="copyBtn2">复制书签代码</button>
+    <span id="msg2" class="tip" style="margin-left:10px"></span>
+    <textarea id="code2" readonly></textarea>
+    <p class="tip">采集：当前 URL 与主脚本 <code>@match/@include/@exclude</code> 规则的匹配结果 + 脚本沙箱内自诊断快照（版本、router 适配、app 状态、video 状态、预载状态、事件时间线、JS 错误/Promise 拒绝/资源加载失败日志）+ 页面侧痕迹。点后约 1 秒完成，不跳进度、不改页面状态。</p>
   </div>
 
   <div class="card">
-    <h2>② 使用</h2>
-    <ol>
-      <li>打开那个缓冲慢的视频页面，<b>开始播放</b>（或卡顿状态也行）</li>
-      <li>点书签栏的「📋 视频诊断」，等约 6~8 秒（期间会短暂跳到 +300 秒处再自动恢复原进度，属正常）</li>
-      <li>页面顶部提示“已复制 N 字符”后，<code>Ctrl+V</code> 粘给 AI</li>
-    </ol>
-    <p class="tip">注意：书签在页面上下文运行，只采集当前页面（含同源 iframe）的 video；跨域 iframe 里的播放器采不到，遇到这种情况直接复制页面地址给 AI 即可。报告约 2–5 KB，不含 cookie，只发一次 1 字节的 Range 探测请求（用于判断 CORS/文件大小/码率），不下载视频内容。内容 = 「给 AI 的提示词」+ 诊断数据（[站点][播放器][VIDEO][页面线索][源探测][缓冲观测][拖动测速][媒体请求]），约 4–6 KB，AI 拿到即可判断瓶颈并直接给出更新后的脚本。</p>
+    <h2>② 什么时候用哪个</h2>
+    <table>
+      <tr><th>场景</th><th>用哪个</th></tr>
+      <tr><td>新站点没适配、视频缓冲慢、拖动卡、想优化</td><td>📋 视频诊断</td></tr>
+      <tr><td>脚本没反应（快捷键无效、HUD 不出、页面全屏点了没变化）、更新后坏了、报错</td><td>🩺 脚本诊断</td></tr>
+      <tr><td>不确定</td><td>两个都点，两段内容一起粘给 AI</td></tr>
+    </table>
+    <p class="tip" style="margin-top:12px">说明：🩺 脚本诊断依赖主脚本 2.0.5 起内置的「自诊断模块」。若你的脚本还是旧版，报告会显示「自诊断响应: 无」并给出 URL 匹配结果和页面侧证据——先更新脚本到 2.0.5+ 再测一次即可拿到完整快照。书签里的规则表是生成时的快照，可能与最新脚本略有出入，AI 会以仓库文件为准。</p>
   </div>
 </div>
 <script>
 const BM_URL = "__BM_URL__";
-document.getElementById('bm').href = BM_URL;
-const codeEl = document.getElementById('code');
-codeEl.value = BM_URL;
-document.getElementById('copyBtn').addEventListener('click', async () => {
-  const msg = document.getElementById('msg');
-  try {
-    await navigator.clipboard.writeText(BM_URL);
-    msg.textContent = '已复制 ✓';
-  } catch (e) {
-    codeEl.focus(); codeEl.select();
-    const ok = document.execCommand('copy');
-    msg.textContent = ok ? '已复制 ✓' : '请手动 Ctrl+C 复制下方文本';
-  }
-  msg.className = 'ok';
-  setTimeout(() => { msg.textContent = ''; msg.className = 'tip'; }, 2500);
-});
+const BM2_URL = "__BM2_URL__";
+function wire(bmId, codeId, btnId, msgId, url) {
+  document.getElementById(bmId).href = url;
+  const codeEl = document.getElementById(codeId);
+  codeEl.value = url;
+  document.getElementById(btnId).addEventListener('click', async () => {
+    const msg = document.getElementById(msgId);
+    try {
+      await navigator.clipboard.writeText(url);
+      msg.textContent = '已复制 ✓';
+    } catch (e) {
+      codeEl.focus(); codeEl.select();
+      const ok = document.execCommand('copy');
+      msg.textContent = ok ? '已复制 ✓' : '请手动 Ctrl+C 复制下方文本';
+    }
+    msg.className = 'ok';
+    setTimeout(() => { msg.textContent = ''; msg.className = 'tip'; }, 2500);
+  });
+}
+wire('bm', 'code', 'copyBtn', 'msg', BM_URL);
+wire('bm2', 'code2', 'copyBtn2', 'msg2', BM2_URL);
 </script>
 </body>
 </html>
