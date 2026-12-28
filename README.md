@@ -31,6 +31,7 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/video-preload.user
 - 主脚本 2.0.3：新增 `@match` 规则 `https://www.whoreshub.com/*`、`https://whoreshub.com/*`（此前在该站不生效，是因为页面 URL 不匹配任何 `@match` / `@include`，脚本根本没被注入）
 - 主脚本 2.0.2+ 仓库改动：文件名改为 ASCII、`@downloadURL` / `@updateURL` 指向本仓库
 - 新增 `video-preload.user.js` 1.0.0
+- 诊断书签 v3：输出改为「【任务】+ 分段结构化数据」，新增源探测（CORS/大小/码率）、3 秒缓冲观测、自动拖动测速（跳到 +300s 再恢复）、@match/路径模式建议、事件等待统计，可直接粘贴给 AI 生成适配脚本
 
 ## 来源与改动
 
@@ -55,7 +56,7 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/video-preload.user
 | --- | --- |
 | `html5-video-tools.user.js` | 主脚本：快捷键 / 截图 / 画中画 / 网页全屏 / 缓存视频等（固定链接指向它） |
 | `video-preload.user.js` | 配套脚本：直链 MP4 并行预载 → 本地 Blob 源，任意拖动不卡 |
-| `video-diag/` | 配套的视频缓冲诊断书签（安装页 `install.html`、源码 `diag-src.js`，v2 含带宽实测） |
+| `video-diag/` | 配套的视频诊断书签 v3：采集站点/播放器/视频源/CORS 探测/3 秒缓冲观测/自动拖动测速/媒体请求，输出「可直接粘贴给 AI」的适配优化报告（安装页 `install.html`、源码 `diag-src.js`） |
 | `LICENSE` | MIT 许可证全文 |
 
 ## 功能简介（主脚本）
