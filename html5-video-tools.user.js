@@ -1,9 +1,8 @@
-/* globals jQuery, $, Vue */
 // ==UserScript==
 // @name       HTML5视频播放工具
 // @name:en	   HTML5 Video Playing Tools
 // @name:it    Strumenti di riproduzione video HTML5
-// @description 视频截图；切换画中画；缓存视频；万能网页全屏；添加快捷键：快进、快退、暂停/播放、音量、下一集、切换(网页)全屏、上下帧、播放速度。支持视频站点：油管、TED、优.土、QQ、B站、西瓜视频、爱奇艺、A站、PPTV、芒果TV、咪咕视频、新浪、微博、网易[娱乐、云课堂、新闻]、搜狐、风行、百度云视频等；直播：twitch、斗鱼、YY、虎牙、龙珠、战旗。可增加自定义站点；直链MP4站点支持整段并行预载（whoreshub 默认开启），拖动进度不卡
+// @description 视频截图；切换画中画；缓存视频；万能网页全屏；添加快捷键：快进、快退、暂停/播放、音量、下一集、切换(网页)全屏、上下帧、播放速度。支持视频站点：油管、TED、优.土、QQ、B站、西瓜视频、爱奇艺、A站、PPTV、芒果TV、咪咕视频、新浪、微博、网易[娱乐、云课堂、新闻]、搜狐、风行、百度云视频等；直播：twitch、斗鱼、YY、虎牙、龙珠、战旗。可增加自定义站点；直链MP4站点支持整段并行预载（whoreshub 默认开启），拖动进度不卡；2.1.0 起全站通用注入（任意带 video 的站点自动启用），直链视频自动多线程整段预载
 // @description:en Enable hotkeys for HTML5 playback: video screenshot; enable/disable picture-in-picture; copy cached video; send any video to full screen or browser window size; fast forward, rewind, pause/play, volume, skip to next video, skip to previous or next frame, set playback speed. Video sites supported: YouTube, TED, Youku, QQ.com, bilibili, ixigua, iQiyi, support mainstream video sites in mainland China; Live broadcasts: Twitch, Douyu.com, YY.com, Huya.com. Custom sites can be added
 // @description:it Abilita tasti di scelta rapida per riproduzione HTML5: screenshot del video; abilita/disabilita picture-in-picture; copia il video nella cache; manda qualsiasi video a schermo intero o a dimensione finestra del browser; avanzamento veloce, riavvolgimento, pausa/riproduzione, imposta velocità di riproduzione. Siti video supportati: YouTube, TED, Supporto dei siti video mainstream nella Cina continentale. È possibile aggiungere siti personalizzati
 // @homepage https://bbs.kafan.cn/thread-2093014-1-1.html
@@ -28,7 +27,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.0.6
+// @version    2.1.0
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -62,9 +61,8 @@
 // @match    https://www.longzhu.com/*
 // @match    https://www.zhanqi.tv/*
 // @match    https://lemonlive*/*
+// @match      *://*/*
 // @run-at     document-start
-// @require    https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.min.js
-// @require    https://cdn.jsdelivr.net/npm/jquery@3.6.4/dist/jquery.min.js
 // @grant      GM_addStyle
 // @include    */play*
 // @include    *play/*
@@ -75,6 +73,7 @@
 // @grant      GM_setValue
 // @grant      GM_getValue
 // @grant      GM_xmlhttpRequest
+// @grant      GM_setClipboard
 // @connect    *
 // @namespace  https://greasyfork.org/users/7036
 // @license    MIT
@@ -348,15 +347,25 @@ const adjustVolume = n => {
 	n += v.volume;
 	if (inRange(n, 0, 1)) v.volume = +n.toFixed(2);
 };
+let tipTimer;
 const tip = (msg) => {
-	if (!$msg?.get(0)?.offsetHeight) $msg = $('<div style="max-width:455px;min-width:333px;background:#EEE;color:#111;height:22px;top:-30px;left:50%;transform:translate(-50%, 0); border-radius:8px;border:1px solid orange;text-align:center;font-size:15px;position:fixed;z-index:2147483647"></div>').appendTo(by);
-    if (!msg?.length) return;
-	const len = msg.length * 15;
-	$msg.stop(true, true).text(msg)
-		.css({width:`${len}px`})
-		.animate({top:'190px'})
-		.animate({top:'+=9px'},1900)
-		.animate({top:'-30px'});
+	if (!$msg || !$msg.offsetHeight) {
+		$msg = d.createElement('div');
+		$msg.style.cssText = 'max-width:455px;min-width:333px;background:#EEE;color:#111;height:22px;top:-30px;left:50%;transform:translate(-50%,0);border-radius:8px;border:1px solid orange;text-align:center;font-size:15px;position:fixed;z-index:2147483647;transition:top .18s ease,opacity .4s;';
+		(by || d.body || d.documentElement).appendChild($msg);
+	}
+	if (!msg?.length) return;
+	clearTimeout(tipTimer);
+	$msg.textContent = msg;
+	$msg.style.width = (msg.length * 15) + 'px';
+	$msg.style.opacity = '1';
+	$msg.style.top = '-30px';
+	void $msg.offsetHeight;
+	$msg.style.top = '190px';
+	tipTimer = setTimeout(() => {
+		$msg.style.top = '199px';
+		tipTimer = setTimeout(() => { $msg.style.top = '-30px'; }, 1900);
+	}, 200);
 };
 const u = getMainDomain(host);
 const cfg = {
@@ -364,10 +373,25 @@ const cfg = {
 	disableDBLClick: !1,
 	isClickOnVideo: !1,
 	multipleV: !1, //多视频页面
-	isNumURL: !1 //网址数字分集
+	isNumURL: !1, //网址数字分集
+	generic: !1 //通用模式（非已知站点，全站注入）
 };
-const bus = new Vue();
-if (window.onurlchange === void 0) {
+const bus = (() => {
+	const m = new Map();
+	const on = (k, fn, once) => { (m.get(k) || m.set(k, []).get(k)).push({ fn, once }); };
+	return {
+		$on(k, fn) { on(k, fn, false); },
+		$once(k, fn) { on(k, fn, true); },
+		$emit(k, ...a) {
+			const l = m.get(k);
+			if (!l) return;
+			m.set(k, l.filter(x => !x.once));
+			l.forEach(x => { try { x.fn(...a); } catch (e) { console.error(e); } });
+		}
+	};
+})();
+function installUrlHook() {
+if (window.onurlchange !== void 0) return;
 	history.pushState = ( f => function pushState(){
 		const ret = f.apply(this, arguments);
 		window.dispatchEvent(new Event('pushstate'));
@@ -385,7 +409,7 @@ if (window.onurlchange === void 0) {
 	window.addEventListener('popstate',()=>{
 		window.dispatchEvent(new Event('urlchange'))
 	});
-};
+}
 
 class FullScreen {
 	constructor(e) {
@@ -449,6 +473,7 @@ class FullPage {
 	toggle() {
 		// assert(this.container);
 		if (!this.container.contains(v)) this.container = FullPage.getPlayerContainer(v);
+		if (this.container === by) this.container = (v.parentElement && v.parentElement !== by) ? v.parentElement : v;
 		bus.$emit('switchFP', !this._isFull);
 		by.classList.toggle('gm-fp-body');
 		let e = v;
@@ -589,6 +614,10 @@ const app = {
 	shellEvent() {
 		const fn = ev => {
 			if (ev.target.closest('svg,img,button')) return;
+			if (cfg.generic) { // 通用站点：只有双击落在视频区域内才切换网页全屏，避免误伤普通页面
+				const rc = v.getBoundingClientRect();
+				if (!(ev.clientX >= rc.left && ev.clientX <= rc.right && ev.clientY >= rc.top && ev.clientY <= rc.bottom)) return;
+			}
 			ev.stopPropagation(); // preventDefault
 			ev.stopImmediatePropagation();
 			this.checkUI();
@@ -668,6 +697,7 @@ const app = {
 		const t = e.target;
 		if (e.ctrlKey || e.metaKey || e.altKey || t.contentEditable=='true' || // e.isComposing
 			/INPUT|TEXTAREA|SELECT/.test(t.nodeName)) return;
+		if (cfg.generic && v && v.paused) return; // 通用站点：仅在播放中接管按键，避免影响普通网页
 		if (e.shiftKey && ![13,37,39].includes(e.keyCode)) return;
 		if (e.shiftKey && e.keyCode == 27) return;
 		if (!this.checkMV()) return;
@@ -752,7 +782,7 @@ const app = {
 				}
 			}, false);
 		}
-		$(v).one('canplay', ev => {
+		v.addEventListener('canplay', ev => {
 			cfg.isLive = cfg.isLive || v.duration == Infinity;
 			if (cfg.isLive) for(const k of [37,1061,39,1063,67,77,78,88,90]) actList.delete(k);
 			else {
@@ -764,8 +794,8 @@ const app = {
 
 			this.checkMV();
 			bus.$emit('canplay');
-		});
-		$(by).keydown(this.hotKey.bind(this));
+		}, { once: true });
+		by.addEventListener('keydown', this.hotKey.bind(this));
 
 		cfg.mvShell ? this.shellEvent() : this.setShell();
 		this.checkUI();
@@ -862,7 +892,7 @@ const router = {
 			});
 			cfg.fullCSS = '.live_icon_full';
 		} else {
-			bus.$on('foundMV',() => { $(document).unbind('keyup') });
+			bus.$on('foundMV', () => { /* 原 jQuery $(document).unbind('keyup')，去 jQuery 后省略 */ });
 			cfg.shellCSS = '#ykPlayer';
 			cfg.webfullCSS = '.kui-webfullscreen-icon-0';
 			cfg.fullCSS = '.kui-fullscreen-icon-0';
@@ -972,10 +1002,10 @@ const router = {
 			const pos = v.currentTime;
 			const buf = v.buffered;
 			v.currentTime = buf.end(buf.length - 1) + 1;
-			$(v).one('progress', ev => {
+			v.addEventListener('progress', ev => {
 				v.currentTime = pos;
 				v.play();
-			});
+			}, { once: true });
 		});
 		cfg.nextCSS = '.playlist .on + li a';
 	},
@@ -990,9 +1020,10 @@ const router = {
 			cfg.webfullCSS = '.wfs-2a8e83';
 			cfg.fullCSS = '.fs-781153';
 			cfg.playCSS = 'div[class|=play]';
-			path != '/' && $(ev => {
-				q('.u-specialStateInput').checked = true;
-			});
+			if (path != '/') {
+				const setState = () => { const el = q('.u-specialStateInput'); if (el) el.checked = true; };
+				d.readyState === 'loading' ? d.addEventListener('DOMContentLoaded', setState) : setState();
+			}
 		} else bus.$on('addShadowRoot', async function(r) {
 			if (r.host.matches('#demandcontroller-bar')) {
 				await sleep(600);
@@ -1041,11 +1072,34 @@ const router = {
 };
 if (host.startsWith('lemonlive') && !router[u]) router[u] = router.deno;
 
-Reflect.defineProperty(navigator, 'plugins', {
-	get() { return { length: 0 } }
-});
+let activated = false;
+function activate() {
+	if (activated) return;
+	activated = true;
+	try { Reflect.defineProperty(navigator, 'plugins', { get() { return { length: 0 } } }); } catch (e) {}
+	installUrlHook();
+	app.init();
+}
+// 通用模式（非已知站点）：等页面出现 <video> 再激活，无视频页面不产生副作用
+function watchGenericSite() {
+	if (activated) return;
+	let iv = 0;
+	const check = () => {
+		if (activated) { clearInterval(iv); return; }
+		try {
+			if (d.getElementsByTagName('video').length) { clearInterval(iv); activate(); }
+		} catch (e) {}
+	};
+	iv = setInterval(check, 700);
+	check();
+}
 GM_registerMenuCommand(MSG.helpMenuOption, alert.bind(w, MSG.helpBody));
-if (!router[u] || !router[u]()) app.init();
+if (router[u]) {
+	if (!router[u]()) activate();
+} else {
+	cfg.generic = true;
+	watchGenericSite();
+}
 if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.test(path);
 
 // ===== 预加载模块（整段并行预载 → 本地 Blob 源） start =====
@@ -1053,18 +1107,14 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
   'use strict';
 
   var CHUNK = 8 * 1024 * 1024;   // 每个分片 8MB
-  var CONNS = 4;                 // 并发连接数
+  var CONNS = 6;                 // 并发连接数
   var MAX_SIZE = 2.2e9;          // 超过约 2.2GB 不整段预载（Blob 太大）
-  var MP4_RE = /\.(mp4|m4v|webm|mov)(\/|\?|#|$)/i;
-  // 自动预载开关优先级：本网站单独设置(preloadHosts[host]) > 全局默认(autoPreload: true/false) > 内置默认(仅 whoreshub)
+  // 自动预载开关：本网站单独设置(preloadHosts[host]) 优先；否则看全局 autoPreload（2.1.0 起默认开启）
   function autoPreloadOn() {
     try {
       var map = GM_getValue('preloadHosts', {});
       if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname];
-      var g = GM_getValue('autoPreload', null);
-      if (g === true) return true;
-      if (g === false) return false;
-      return /whoreshub\.com$/i.test(location.hostname);
+      return GM_getValue('autoPreload', true) !== false;   // 2.1.0 起：默认全站自动预载（可在菜单里按站点或全局关闭）
     } catch (e) { return false; }
   }
 
@@ -1151,6 +1201,9 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     hud('预载探测中…');
     gmGet(src, '0-0', function (r) {
       if (!S.active) return;
+      var ctM = String(r.responseHeaders || '').match(/content-type:\s*([^\r\n;]+)/i);
+      var ct = ctM ? ctM[1].trim().toLowerCase() : '';
+      if (ct && !/^(video\/|audio\/|application\/octet-stream|binary\/octet-stream|application\/mp4)/.test(ct)) { S.active = false; reset(); removeHud(); return; }
       var total = headerTotal(r);
       if (r.status !== 206 && r.status !== 200) { cancel('预载失败: HTTP ' + r.status); return; }
       if (r.status === 206 && !total) { cancel('预载失败: 读不到文件大小'); return; }
@@ -1245,6 +1298,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       v.playbackRate = rate; v.volume = vol; v.muted = muted;
       if (playing) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
       S.swapped = true;
+      try { v.setAttribute('data-gm-preloaded', '1'); } catch (e) {}
       hud('预载完成 ' + fmtSize(S.total) + '，已切换本地源 · 任意拖动不卡 ✓（点击关闭）', 8000);
     }
     v.addEventListener('loadedmetadata', onMeta);
@@ -1272,9 +1326,9 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     var best = null, ba = 0;
     for (var i = 0; i < vs.length; i++) {
       var v = vs[i], a = (v.clientWidth || 0) * (v.clientHeight || 0);
-      if (a >= ba) { ba = a; best = v; }
+      if (a > ba) { ba = a; best = v; }
     }
-    return best;
+    return ba >= 200 * 100 ? best : null;   // 跳过缩略图/广告小窗
   }
 
   var lastChecked = '';
@@ -1284,7 +1338,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       if (!v) return;
       var src = v.currentSrc || v.src || '';
       if (!/^https?:\/\//.test(src)) return;          // blob:/MSE 流不处理
-      if (!MP4_RE.test(src)) return;
+      if (/\.(m3u8|mpd|ts|m4s)(\?|#|$)/i.test(src)) return;
       if (src === S.src && (S.active || S.swapped)) return;
       if (src === lastChecked && !S.active) return;
       if (!autoPreloadOn()) return;
@@ -1315,10 +1369,10 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       GM_setValue('preloadHosts', map);
       alert('已设置：' + location.hostname + ' 自动预载 ' + (!cur ? '开启' : '关闭') + '，刷新页面生效');
     });
-    GM_registerMenuCommand('所有网站默认自动预载：' + (GM_getValue('autoPreload', null) === true ? '开' : '关') + '（点击切换）', function () {
-      var g = GM_getValue('autoPreload', null);
-      GM_setValue('autoPreload', g === true ? false : true);
-      alert('全局默认自动预载已' + (g === true ? '关闭' : '开启') + '（单独设置过的网站不受影响），刷新页面生效');
+    GM_registerMenuCommand('所有网站默认自动预载：' + (GM_getValue('autoPreload', true) !== false ? '开' : '关') + '（点击切换）', function () {
+      var on = GM_getValue('autoPreload', true) !== false;
+      GM_setValue('autoPreload', !on);
+      alert('全局默认自动预载已' + (on ? '关闭' : '开启') + '（单独设置过的网站不受影响），刷新页面生效');
     });
   } catch (e) {}
 })();
@@ -1382,7 +1436,8 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       var b = vv.buffered, end = b.length ? b.end(b.length - 1) : 0;
       videoInfo = {
         connected: !!vv.isConnected, size: (vv.clientWidth || 0) + 'x' + (vv.clientHeight || 0),
-        srcType: /^blob:/.test(src) ? 'MSE(blob)' : /^https?:/.test(src) ? '直链' : src ? '其他' : '无',
+        srcType: /^blob:/.test(src) ? ((vv.getAttribute && vv.getAttribute('data-gm-preloaded')) ? '直链→已换本地blob(预载完成)' : 'MSE(blob)') : /^https?:/.test(src) ? '直链' : src ? '其他' : '无',
+        preloaded: !!(vv.getAttribute && vv.getAttribute('data-gm-preloaded')),
         src: src.replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 150),
         readyState: vv.readyState, networkState: vv.networkState, paused: vv.paused, ended: vv.ended,
         error: vv.error ? vv.error.code + '(' + vv.error.message + ')' : null,
@@ -1413,7 +1468,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       app: { inited: !!(typeof app !== 'undefined' && app.timer), vCount: (app && app.vList && app.vList.length) || 0, findMV: !!(app && app.findMV), mvShell: shell, rawProps: (app && app.rawProps && app.rawProps.size) || 0, bodyReady: !!by },
       video: videoInfo,
       hotkeys: { count: (typeof actList !== 'undefined' && actList.size) || 0, keys: keys },
-      preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; var g = GM_getValue('autoPreload', null); if (g === true) return true; if (g === false) return false; return /whoreshub\.com$/i.test(location.hostname); } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; return GM_getValue('autoPreload', true) !== false; } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
       cfg: cfgSafe, playerScripts: pscripts, logs: ring.slice(-45)
     };
   }
@@ -1431,6 +1486,171 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     el.textContent = json;
     return json;
   }
+  // ---------- 内置「复制诊断报告给 AI」（Tampermonkey 菜单触发，不再需要书签） ----------
+  var diagUi = null;
+  function diagToast(msg, ms) {
+    try {
+      if (!diagUi || !diagUi.parentNode) {
+        diagUi = document.createElement('div');
+        diagUi.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:24px;transform:translateX(-50%);max-width:92vw;background:#1b1f24;color:#e6edf3;font:13px/1.6 Consolas,Menlo,monospace;padding:12px 16px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.45);text-align:left;';
+        (document.body || document.documentElement).appendChild(diagUi);
+      }
+      diagUi.style.width = 'auto';
+      diagUi.textContent = msg;
+      setTimeout(function () { if (diagUi && diagUi.parentNode && diagUi.textContent === msg) diagUi.parentNode.removeChild(diagUi); }, ms || 3500);
+    } catch (e) {}
+  }
+  function diagShowText(text) {
+    try {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:24px;transform:translateX(-50%);width:640px;max-width:92vw;background:#1b1f24;color:#e6edf3;font:13px/1.6 Consolas,Menlo,monospace;padding:14px 16px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.45);text-align:left;';
+      var tipEl = document.createElement('div');
+      tipEl.textContent = '自动复制失败，内容已全选，请按 Ctrl+C 复制后粘贴给 AI：';
+      tipEl.style.cssText = 'margin-bottom:8px;';
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'width:100%;height:260px;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:8px;font:12px/1.5 monospace;box-sizing:border-box;';
+      box.appendChild(tipEl); box.appendChild(ta);
+      (document.body || document.documentElement).appendChild(box);
+      ta.focus(); ta.select();
+      box.addEventListener('click', function (ev) { if (ev.target === box && box.parentNode) box.parentNode.removeChild(box); });
+    } catch (e) {}
+  }
+  function parseRules() {
+    var r = { match: [], include: [], exclude: [], ok: false };
+    try {
+      var meta = (typeof GM_info !== 'undefined' && GM_info.scriptMetaStr) || '';
+      if (meta) {
+        r.ok = true;
+        meta.split(/\r?\n/).forEach(function (ln) {
+          var m = ln.match(/^\s*\/\/\s*@(match|include|exclude)\s+(\S+)/);
+          if (m) r[m[1]].push(m[2]);
+        });
+      }
+    } catch (e) {}
+    return r;
+  }
+  function escRe(s) { return s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'); }
+  function globRe(p) { return new RegExp('^' + escRe(p).replace(/\*/g, '.*') + '$'); }
+  function matchPattern(pat, href) {
+    var m = String(pat).match(/^(\*|https?|file|ftp):\/\/([^\/]*)(\/.*)$/);
+    if (!m) return false;
+    var uu; try { uu = new URL(href); } catch (e) { return false; }
+    var us = uu.protocol.slice(0, -1);
+    if (m[1] !== '*' && m[1] !== us) return false;
+    if (m[2] !== '*' && !new RegExp('^' + escRe(m[2]).replace(/\*/g, '.*') + '$', 'i').test(uu.hostname)) return false;
+    return globRe(m[3]).test(uu.pathname + uu.search);
+  }
+  function ruleText() {
+    var r = parseRules(), href = location.href, lines = [];
+    if (!r.ok) return ['（GM_info.scriptMetaStr 不可用，跳过规则比对）'];
+    var ex = r.exclude.filter(function (p) { return matchPattern(p, href); });
+    var ma = r.match.filter(function (p) { return matchPattern(p, href); });
+    var inc = r.include.filter(function (p) { return globRe(p).test(href); });
+    lines.push('@exclude: ' + (ex.length ? ex.join(' | ') + ' → 被排除，脚本不会注入' : '未被排除'));
+    lines.push('匹配 @match: ' + (ma.length ? ma.join(' | ') : '无'));
+    lines.push('匹配 @include: ' + (inc.length ? inc.join(' | ') : '无'));
+    if (!ma.length && !inc.length) lines.push('结论: 不匹配任何规则 → 脚本不会被注入，需要新增 @match');
+    return lines;
+  }
+  function evidenceLines() {
+    var ev = [];
+    try {
+      var vs = document.querySelectorAll('video');
+      ev.push('video元素数: ' + vs.length);
+      for (var i = 0; i < vs.length && i < 3; i++) {
+        var vv = vs[i], src = vv.currentSrc || vv.src || '';
+        ev.push('video#' + i + ': ' + (vv.clientWidth || 0) + 'x' + (vv.clientHeight || 0) + ' src=' + src.replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 110) + ' rs=' + vv.readyState + ' paused=' + vv.paused + (vv.error ? ' err=' + vv.error.code : ''));
+      }
+      var st = document.querySelectorAll('style'), fp = false;
+      for (var s = 0; s < st.length; s++) { if ((st[s].textContent || '').indexOf('.gm-fp-wrapper') >= 0) { fp = true; break; } }
+      var hud = document.getElementById('gm-vp-hud');
+      ev.push('页面侧痕迹: HUD=' + (hud ? '存在(' + hud.textContent.slice(0, 40) + ')' : '无') + ' | .gm-fp-wrapper样式=' + (fp ? '有' : '无') + ' | body.gm-fp-body=' + (document.body && document.body.classList.contains('gm-fp-body') ? '有' : '无'));
+    } catch (e) { ev.push('证据采集异常: ' + e.message); }
+    return ev;
+  }
+  function buildReport() {
+    var out = [];
+    function L(k, v) { out.push(k + ': ' + v); }
+    function short(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; }
+    out.push('=== 脚本运行诊断报告 v2（脚本内置生成，可直接粘贴给 AI） ===');
+    var PROMPT = [
+      '===== 给 AI 的提示词（脚本失效/适配/缓冲问题诊断；把整段发给任意 AI 即可）=====',
+      '你是一名油猴脚本（Tampermonkey）开发/排障助手。用户的油猴脚本「HTML5视频播放工具」（他个人 GitHub 仓库的副本）疑似失效、行为异常，或需要适配/优化。下面是脚本内部生成的自诊断报告（版本/适配/视频/预载/事件时间线/错误日志 + URL 规则比对 + 页面侧证据）。请定位原因并直接给出主脚本的更新，不要只给泛泛建议。',
+      '',
+      '【项目背景】',
+      '- 仓库：https://github.com/vc68/html5-video-tools （public，可用 gh / curl 访问）',
+      '- 唯一主脚本：html5-video-tools.user.js；固定安装/更新链接：https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js 。能联网就先读取该文件全文和 README.md，在最新版基础上改；不能联网就明确说明，并给出可直接落地的补丁代码。',
+      '- 脚本来源：Greasy Fork「HTML5视频播放工具」（原作者 xinggsf，MIT）的副本 + 用户改动：ASCII 文件名、@updateURL/@downloadURL 指向本仓库、2.1.0 起 @match *://*/* 全站注入且已去掉 Vue/jQuery @require（脚本自包含）、非 router 站点走「通用模式」（页面出现 video 才激活，热键仅在播放中接管）、尾部「预加载模块」（// ===== 预加载模块 start/end =====：GM_xmlhttpRequest 6 并发 8MB 分片整段预载直链视频 → Blob → 无缝替换 video.src，默认全站自动开启，preloadHosts[host] / autoPreload 可关，MSE blob 流不支持）、「自诊断模块」（// ===== 自诊断模块 start/end =====，本报告即由它生成）。',
+      '- 结构：元数据块 → MSG/i18n → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象 → actList 快捷键表 → 预加载模块 → 自诊断模块。',
+      '',
+      '【排障顺序（先对号入座）】',
+      '1. [URL 规则匹配] 不匹配或被排除 → 脚本未注入 → 修 @match/@exclude（2.1.0 起有 *://*/*，一般不会发生）。',
+      '2. app.inited=false / video=null / 尺寸 0x0 / inShadow=true / err 非空 → 找 video 查找或激活逻辑问题。',
+      '3. 预载问题：preload.auto=false、HUD 不出现、拖动仍卡 → 看 [VIDEO] 源类型（MSE blob 不支持整段预载，仅直链 http 视频支持）、CORS/Content-Type 被拒、HTTP 403 链接过期、体积 > 2.2GB。',
+      '4. 通用站点热键无效 → 通用模式仅在播放中接管按键（v.paused 时不拦截），确认是否符合预期。',
+      '5. 时间线/JS错误/Promise拒绝/资源加载失败 有异常栈 → 修对应代码。',
+      '',
+      '【硬性规则】',
+      '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.1.0，例如 2.1.0 → 2.1.1）。',
+      '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
+      '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
+      '',
+      '【你要输出】',
+      '1) 原因判断（对应上面第几类）2) 关键证据 3) 改动点 4) 修改后的完整 html5-video-tools.user.js 或精确 patch 5) 用户侧更新步骤（Tampermonkey 检查更新；需要提交时给出 commit message 与 git push 命令）',
+      '',
+      '【诊断数据】（由脚本内置「复制诊断报告给 AI」生成，v' + ((typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?') + '）'
+    ];
+    for (var pi = 0; pi < PROMPT.length; pi++) out.push(PROMPT[pi]);
+    out.push('');
+    out.push('[页面]');
+    L('URL', short(location.href, 200));
+    L('主机', location.hostname);
+    L('标题', short(document.title, 80));
+    L('时间', new Date().toLocaleString('zh-CN'));
+    L('UA', navigator.userAgent);
+    L('视口', innerWidth + 'x' + innerHeight + ' dpr=' + (devicePixelRatio || 1));
+    out.push('');
+    out.push('[URL 规则匹配]');
+    ruleText().forEach(function (ln) { out.push(ln); });
+    out.push('');
+    out.push('[脚本自诊断]');
+    var snap;
+    try { snap = snapshot('builtin'); } catch (e) { snap = { error: e.message }; }
+    if (snap.error) L('快照错误', snap.error);
+    var sc = snap.script || {};
+    L('脚本', (sc.name || '?') + ' v' + (sc.version || '?') + ' · GM API: ' + JSON.stringify(sc.api || {}));
+    var pg = snap.page || {};
+    L('路由', 'u=' + pg.routerKey + ' hasRouter=' + pg.hasRouter + ' isLive=' + pg.isLive + ' path=' + short(pg.path, 60));
+    var ap = snap.app || {};
+    L('app', 'inited=' + ap.inited + ' vCount=' + ap.vCount + ' findMV=' + ap.findMV + ' mvShell=' + (ap.mvShell || 'null') + ' rawProps=' + ap.rawProps + ' bodyReady=' + ap.bodyReady);
+    var vd = snap.video;
+    if (vd) L('video', 'connected=' + vd.connected + ' ' + vd.size + ' ' + vd.srcType + ' src=' + short(vd.src, 110) + ' rs=' + vd.readyState + ' ns=' + vd.networkState + ' paused=' + vd.paused + ' err=' + vd.error + ' current=' + vd.currentTime + '/' + vd.duration + ' rate=' + vd.rate + ' res=' + vd.res + ' ahead=' + vd.ahead + 's preload=' + vd.preload + ' inShadow=' + vd.inShadow);
+    else L('video', 'null（脚本还没找到 video 元素）');
+    var hk = snap.hotkeys || {};
+    L('热键', 'count=' + hk.count + ' keys=' + short(hk.keys, 200));
+    var pl = snap.preload || {};
+    L('预载', 'auto=' + pl.auto + ' hud=' + (pl.hud || 'null'));
+    L('cfg', JSON.stringify(snap.cfg || {}));
+    L('页面播放器脚本', (snap.playerScripts || []).join(' | ') || '无');
+    out.push('--- 事件时间线与日志（最近 ' + ((snap.logs || []).length) + ' 条）---');
+    (snap.logs || []).forEach(function (ln) { out.push(ln); });
+    out.push('');
+    out.push('[页面侧证据]');
+    evidenceLines().forEach(function (ln) { out.push(ln); });
+    return out.join('\n');
+  }
+  function copyDiagReport() {
+    var text = '';
+    try { text = buildReport(); } catch (e) { diagToast('生成报告失败: ' + e.message, 4000); return; }
+    if (text.length > 9500) text = text.slice(0, 9500) + '\n…(已截断)';
+    var ok = false;
+    try { if (typeof GM_setClipboard === 'function') { GM_setClipboard(text, 'text'); ok = true; } } catch (e) {}
+    if (ok) diagToast('诊断报告已复制（' + text.length + ' 字符），直接粘贴给 AI 即可 ✓');
+    else diagShowText(text);
+  }
+  try { GM_registerMenuCommand('复制诊断报告给 AI（排查问题时点我）', copyDiagReport); } catch (e) {}
   try { document.addEventListener('gm-h5-diag-req', function () { var id = ''; try { id = (typeof unsafeWindow !== 'undefined' && unsafeWindow.__gmH5DiagReq) || ''; } catch (e) {} respond(id); }, false); } catch (e) {}
   try { if (typeof unsafeWindow !== 'undefined') unsafeWindow.__gmH5DiagPing = function (id) { return respond(id); }; } catch (e) {}
 })();
