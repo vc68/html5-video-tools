@@ -27,7 +27,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.2.1
+// @version    2.2.2
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -796,6 +796,7 @@ const app = {
 			bus.$emit('canplay');
 		}, { once: true });
 		by.addEventListener('keydown', this.hotKey.bind(this));
+		if (cfg.generic && !this.genTimer) this.genTimer = setInterval(() => { try { this.checkMV(); } catch (e) {} }, 1500);
 
 		cfg.mvShell ? this.shellEvent() : this.setShell();
 		this.checkUI();
@@ -818,7 +819,18 @@ const app = {
 			Reflect.getOwnPropertyDescriptor(HTMLMediaElement.prototype, i));
 		this.vList = d.getElementsByTagName('video');
 		const fn = e => cfg.cssMV ? e.matches(cfg.cssMV) : (cfg.generic ? (e.offsetWidth > 9 && !!(e.currentSrc || e.src || e.srcObject)) : e.offsetWidth > 9);
-		this.findMV = find.bind(this.vList, fn);
+		if (cfg.generic) {
+			// 通用模式：在"有地址的可见 video"里挑 正在播放优先、面积最大 的那个（避免绑到广告/预览小窗）
+			this.findMV = () => {
+				let best = null, ba = -1;
+				for (const e of this.vList) {
+					if (!fn(e)) continue;
+					const a = e.clientWidth * e.clientHeight + (e.paused ? 0 : 1e9);
+					if (a > ba) { ba = a; best = e; }
+				}
+				return best;
+			};
+		} else this.findMV = find.bind(this.vList, fn);
 		this.timer = polling(e => {
 			v = e;
 			this.bindEvent();
@@ -1579,7 +1591,9 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
             var e = es[i], nm = e.name || '';
             if (e.initiatorType === 'video' || e.initiatorType === 'audio' || /\.(m3u8|mpd|ts|m4s|mp4|flv|m4a|aac|webm|key)(\?|$|#)/i.test(nm) || /(segment|frag|chunk|hls|dash)/i.test(nm)) { m.push(e); tb += (e.transferSize || e.encodedBodySize || 0); tt += e.duration || 0; }
           }
-          return { count: m.length, totalKB: Math.round(tb / 1024), totalMs: Math.round(tt), avgKBps: (tt > 0 && tb > 0) ? Math.round(tb / 1024 / (tt / 1000)) : 0, tail: m.slice(-8).map(function (e) { return Math.round(e.duration) + 'ms ' + Math.round((e.transferSize || e.encodedBodySize || 0) / 1024) + 'KB ' + e.name.replace(/^https?:\/\//, '').replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 90); }) };
+          var sized = 0;
+          for (var si = 0; si < m.length; si++) { if ((m[si].transferSize || m[si].encodedBodySize || 0) > 0) sized++; }
+          return { count: m.length, sized: sized, totalKB: Math.round(tb / 1024), totalMs: Math.round(tt), avgKBps: (sized > 0 && tt > 0 && tb > 0) ? Math.round(tb / 1024 / (tt / 1000)) : 0, tail: m.slice(-8).map(function (e) { return Math.round(e.duration) + 'ms ' + Math.round((e.transferSize || e.encodedBodySize || 0) / 1024) + 'KB ' + e.name.replace(/^https?:\/\//, '').replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 90); }) };
         } catch (e) { return { error: e.message }; }
       })(),
       cfg: cfgSafe, playerScripts: pscripts, logs: ring.slice(-45)
@@ -1702,12 +1716,12 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       '1. [URL 规则匹配] 不匹配或被排除 → 脚本未注入 → 修 @match/@exclude（2.1.0 起有 *://*/*，一般不会发生）。',
       '2. app.inited=false / video=null / 尺寸 0x0 / inShadow=true / err 非空 → 找 video 查找或激活逻辑问题。',
       '3. 预载问题：先看 preload.state（跳过/关闭原因：MSE blob 分片流不支持整段预载 / 等待视频地址 / 自动预载已关 / Content-Type 非视频 / HTTP 403 / 文件过大 / 视频太小 等）、preload.auto、HUD 是否出现。MSE 分片流站点（blob: 源，如 DPlayer+hls.js、YouTube、B站）不能整段预载，改由 HLS 缓冲增强处理：看 HLS缓冲增强 行（wrapped=true 表示已包装 hls.js、instances 为已创建实例数）、页面播放器库 是否有 Hls、mediaRequests 的分片大小/耗时估算吞吐。若 hlsBoost.wrapped=false 或 Hls 未被页面暴露/不是 hls.js（如自研 wasm 播放器），说明该站不能靠 hls.js 参数提速。',
-      '4. 通用站点热键无效 → 通用模式仅在播放中接管按键（v.paused 时不拦截），确认是否符合预期。',
+      '4. 通用站点热键无效/绑定错视频 → 通用模式仅在播放中接管按键（v.paused 时不拦截），且会每 1.5s 重新挑选「正在播放优先、面积最大且已有地址」的 video（2.2.2 起；video 行显示的是脚本当前绑定的 v，[页面侧证据] 列出页面上的 video 供比对），确认是否符合预期。',
       '5. 时间线/JS错误/Promise拒绝/本站资源加载失败 有异常栈 → 修对应代码；「第三方资源失败(非脚本依赖)」是站点自己的统计/分享脚本被拦，与主脚本无关。',
       '',
       '【硬性规则】',
       '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
-      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.1，例如 2.2.1 → 2.2.2）。注意 raw.githubusercontent.com 有约 5 分钟 CDN 缓存，push 后立刻打开链接可能还是旧文件，属正常现象。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.2.2，例如 2.2.2 → 2.2.3）。注意 raw.githubusercontent.com 有约 5 分钟 CDN 缓存，push 后立刻打开链接可能还是旧文件，属正常现象。',
       '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
       '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
       '',
@@ -1754,7 +1768,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     var mr = snap.mediaRequests || {};
     if (mr.error) L('媒体请求', '采集失败: ' + mr.error);
     else {
-      L('媒体请求(ResourceTiming)', 'count=' + mr.count + ' total=' + mr.totalKB + 'KB/' + mr.totalMs + 'ms' + (mr.avgKBps ? ' avg≈' + mr.avgKBps + 'KB/s' : '') + '（进行中的请求不计；跨域大小可能为 0）');
+      L('媒体请求(ResourceTiming)', 'count=' + mr.count + ' sized=' + mr.sized + ' total=' + mr.totalKB + 'KB/' + mr.totalMs + 'ms' + (mr.avgKBps ? ' avg≈' + mr.avgKBps + 'KB/s' : '') + (mr.count > 0 && !mr.sized ? ' ⚠ 跨域未暴露大小，total/avg 仅含同源请求，无法估算分片吞吐' : '（进行中的请求不计；跨域大小可能为 0）'));
       (mr.tail || []).forEach(function (ln) { out.push('  REQ ' + ln); });
     }
     L('cfg', JSON.stringify(snap.cfg || {}));

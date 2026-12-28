@@ -41,6 +41,7 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 
 ## 更新记录
 
+- **2.2.2**：通用模式选 video 改为「正在播放优先 + 面积最大 + 已有地址」，并每 1.5s 重新评估跟随主视频（修掉绑到广告/预览小窗的问题）；诊断报告媒体请求增加 `sized` 计数，跨域未暴露大小时明确标注无法估算吞吐
 - **2.2.1**：README 说明 raw.githubusercontent.com 的 ~5 分钟缓存机制与立即查看最新版的方法；提示词同步说明（2.2.0 的 HLS 缓冲增强 + 通用模式选 video 修正）
 - **2.2.0**：新增「HLS 缓冲增强」模块（document-start 包装 `window.Hls`，给 hls.js 实例注入 `maxBufferLength=120 / maxMaxBufferLength=600 / maxBufferSize=200MB / startFragPrefetch=true`，直播自动压回 30s；菜单可开关）→ 对 DPlayer/Artplayer/Video.js 等使用 hls.js 的 MSE 站点生效；通用模式选 video 改为要求有 src/srcObject，避免绑定到占位空 video；预载 pickVideo 同步要求有地址；诊断报告新增 `HLS缓冲增强` 行与相关提示词
 - **2.1.1**：诊断报告增强——新增 `preload.state`（预载状态/跳过原因，写在 `<html data-gm-preload>`）、`页面播放器库`（Hls/dashjs/videojs/DPlayer/xgplayer/shaka…）、`媒体请求(ResourceTiming)`（条数/总量/耗时/平均 KB/s/最近 8 条）、`video-2`（缓冲区间/掉帧/preloaded 标记，区分「直链→已换本地 blob」与原始「MSE(blob)」）；资源失败区分「第三方资源失败(非脚本依赖)」与「本站资源加载失败」；提示词排障顺序同步更新
