@@ -1,33 +1,48 @@
-# HTML5视频播放工具（镜像仓库）
+# HTML5视频播放工具
 
-GitHub 仓库：<https://github.com/vc68/html5-video-tools>
+**固定安装链接（以后更新也走这个链接）：**
 
-本仓库是 Greasy Fork 上油猴脚本 **HTML5视频播放工具** 的一份源码镜像，版权归原作者所有，按 MIT 许可证分发。
+```
+https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js
+```
+
+装一次即可：脚本头部的 `@downloadURL` / `@updateURL` 都指向上面这个地址，之后本仓库一更新，Tampermonkey / Violentmonkey 会自动从这个链接拉到新版本，不用重新安装、不用换链接。
+
+> 如果 `raw.githubusercontent.com` 打不开（部分网络环境会被墙），可改用 jsDelivr 镜像（内容相同，缓存可能延迟几小时）：
+> `https://cdn.jsdelivr.net/gh/vc68/html5-video-tools@main/html5-video-tools.user.js`
+
+仓库主页：<https://github.com/vc68/html5-video-tools>
+
+## 来源与改动
+
+本仓库是 Greasy Fork 上油猴脚本 **HTML5视频播放工具** 的源码副本，版权归原作者所有，按 MIT 许可证分发。
 
 - 原作者：xinggsf（Greasy Fork 用户 7036）
 - 原页面：<https://greasyfork.org/zh-CN/scripts/30545-html5视频播放工具>
 - 讨论帖：<https://bbs.kafan.cn/thread-2093014-1-1.html>
-- 版本：2.0.2（2025-08-06 更新，Greasy Fork 记录）
+- 版本：2.0.2（对应 Greasy Fork 2025-08-06 版）
 - 许可证：MIT（见 `LICENSE`）
+
+相对 Greasy Fork 原版的改动（仅两处，代码逻辑未动）：
+
+1. 文件名改为 ASCII：`html5-video-tools.user.js`（固定链接不依赖中文 URL 编码）
+2. 头部 `@downloadURL` / `@updateURL` 由 Greasy Fork 地址改为本仓库 raw 地址，使更新源变为本仓库
+
+## 发布新版本
+
+1. 修改 `html5-video-tools.user.js`，并把头部的 `@version` 递增（例如 `2.0.2` → `2.0.3`，管理器靠版本号判断是否有更新）
+2. `git commit` 并 `git push origin main`
+3. 管理器默认每 24 小时检查一次更新，也可在 Tampermonkey 管理面板点「检查更新」立即拉取
 
 ## 文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `HTML5视频播放工具.user.js` | 脚本源码，未经修改，直接下载自 Greasy Fork |
+| `html5-video-tools.user.js` | 脚本源码（固定链接指向它） |
+| `LICENSE` | MIT 许可证全文 |
+| `video-diag/` | 配套的视频缓冲诊断书签（安装页 `install.html`、源码 `diag-src.js`） |
 
-SHA-256（`HTML5视频播放工具.user.js`）：
-
-```
-2d011a2ccb0a40a4b8ecc49c61caf7b9b766234567bea650ab4631394ad9e035
-```
-
-## 安装
-
-- 从 Greasy Fork 原页面安装（会自动跟随上游更新）：<https://greasyfork.org/zh-CN/scripts/30545>
-- 或把本仓库的 `HTML5视频播放工具.user.js` 拖进 Tampermonkey / Violentmonkey 管理面板。
-
-> 注意：脚本头部带有 `@downloadURL` / `@updateURL` 指向 Greasy Fork 官方地址，因此装本仓库这份之后，一旦上游发布新版本，管理器仍会从 Greasy Fork 更新。
+SHA-256（`html5-video-tools.user.js`）：`e6aa9f96d19594be2b3bc547448bb9fd6744cc08ac1a15b2940f0402126cbd3f`
 
 ## 功能简介
 

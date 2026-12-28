@@ -74,8 +74,8 @@
 // @grant      GM_getValue
 // @namespace  https://greasyfork.org/users/7036
 // @license    MIT
-// @downloadURL https://update.greasyfork.org/scripts/30545/HTML5%E8%A7%86%E9%A2%91%E6%92%AD%E6%94%BE%E5%B7%A5%E5%85%B7.user.js
-// @updateURL https://update.greasyfork.org/scripts/30545/HTML5%E8%A7%86%E9%A2%91%E6%92%AD%E6%94%BE%E5%B7%A5%E5%85%B7.meta.js
+// @downloadURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js
+// @updateURL https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js
 // ==/UserScript==
 
 'use strict';
