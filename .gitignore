@@ -1,2 +1,6 @@
 .tmp/
 .workbuddy-ai/
+._t/
+._pt/
+._test/
+_test/

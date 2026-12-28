@@ -28,7 +28,32 @@
 
   // ---------- 基础信息 ----------
   out.push('=== 视频诊断报告 v3（可直接粘贴给 AI） ===');
-  out.push('【任务】该站点可能未适配油猴脚本，或视频缓冲/拖动慢。请基于以下诊断数据判断瓶颈，给出适配与优化方案（@match 规则、播放器参数、直链预加载/本地缓存、需要的 GM 权限等），必要时直接生成或修改用户脚本代码。');
+  var PROMPT = [
+    '===== 给 AI 的提示词（把整段发给任意 AI 即可，它会据此直接更新脚本）=====',
+    '你是一名油猴脚本（Tampermonkey）开发助手。用户遇到了视频站点未被适配、或缓冲/拖动慢的问题，下面是从浏览器采集的诊断数据。请直接帮用户更新他的脚本，不要只给泛泛建议。',
+    '',
+    '【项目背景】',
+    '- 仓库：https://github.com/vc68/html5-video-tools （public，可用 gh / curl 访问）',
+    '- 唯一主脚本：html5-video-tools.user.js；固定安装/更新链接：https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.user.js 。能联网就先读取该文件全文和 README.md，在最新版基础上改；不能联网就明确说明，并给出可直接落地的补丁代码。',
+    '- 脚本来源：Greasy Fork「HTML5视频播放工具」（原作者 xinggsf，MIT）的副本 + 用户改动：ASCII 文件名、@updateURL/@downloadURL 指向本仓库、追加若干 @match、尾部追加「预加载模块」（标记 // ===== 预加载模块 ... start/end =====；GM_xmlhttpRequest 4 并发 8MB 分片整段预载直链 MP4 → Blob → 无缝替换 video.src；右下角 HUD；AUTO_DEFAULT 仅 whoreshub 默认自动开启）。',
+    '- 结构：顶部元数据块 → MSG/i18n 文案 → router 站点适配表（按主域名配按钮选择器/shellCSS）→ app 对象（init/hotKey/checkUI 等）→ actList 快捷键表 → 尾部预加载模块。',
+    '',
+    '【硬性规则】',
+    '1. 所有新功能/站点适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
+    '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（如 2.0.4 → 2.0.5）。',
+    '3. 保留原作者版权与 MIT 许可声明；不要删已有站点的 @match / router 适配。',
+    '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
+    '5. 直链 MP4 慢/拖动卡 → 优先复用或扩展现有预加载模块（加 @match、加 AUTO_DEFAULT 域名）；MSE/分片流 → 改播放器参数或 hook 构造函数；先看 [源探测] 是否 CORS 被拦、[缓冲观测]/[拖动测速] 的瓶颈线索再决定方案。',
+    '',
+    '【你要输出】',
+    '1) 诊断结论（引用关键数字：源类型、CORS、缓冲提前量、下载/消耗倍速、seek 耗时）',
+    '2) 具体改动点（@match / router / 预加载模块参数 / 版本号）',
+    '3) 修改后的完整 html5-video-tools.user.js，或精确到行的 patch',
+    '4) 用户侧更新步骤（Tampermonkey 检查更新；需要提交时给出 commit message 与 git push 命令）',
+    '',
+    '【诊断数据】（由视频诊断书签 v3 采集）'
+  ];
+  for (var pi = 0; pi < PROMPT.length; pi++) out.push(PROMPT[pi]);
   out.push('');
   out.push('[站点]');
   L('页面', short(location.href, 200));
