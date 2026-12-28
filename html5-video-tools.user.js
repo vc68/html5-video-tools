@@ -28,7 +28,9 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.0.2
+// @version    2.0.3
+// @match      https://www.whoreshub.com/*
+// @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
 // @match    https://yun.baidu.com/*
 // @match    https://*.163.com/*
