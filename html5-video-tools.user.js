@@ -27,7 +27,7 @@
 // @match    https://film.sohu.com/album/*
 // @match    https://www.mgtv.com/*
 // @match    https://movie.douban.com/subject/*
-// @version    2.1.0
+// @version    2.1.1
 // @match      https://www.whoreshub.com/*
 // @match      https://whoreshub.com/*
 // @match    https://pan.baidu.com/*
@@ -1124,6 +1124,8 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     startedAt: 0, lastBytes: 0, lastTime: 0, speed: 0, swapped: false
   };
 
+  function note(s) { try { document.documentElement.setAttribute('data-gm-preload', String(s).slice(0, 140)); } catch (e) {} }
+
   // ---------- HUD ----------
   var hudEl = null, hudTimer = null, hudText = '';
   function hud(text, hideAfter) {
@@ -1191,6 +1193,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
   }
   function cancel(msg) {
     reset();
+    note(msg || '已取消预载');
     hud(msg || '已取消预载', 3000);
   }
 
@@ -1199,11 +1202,12 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     S.video = v; S.origSrc = src; S.src = src; S.active = true;
     S.startedAt = Date.now(); S.lastTime = Date.now();
     hud('预载探测中…');
+    note('预载中');
     gmGet(src, '0-0', function (r) {
       if (!S.active) return;
       var ctM = String(r.responseHeaders || '').match(/content-type:\s*([^\r\n;]+)/i);
       var ct = ctM ? ctM[1].trim().toLowerCase() : '';
-      if (ct && !/^(video\/|audio\/|application\/octet-stream|binary\/octet-stream|application\/mp4)/.test(ct)) { S.active = false; reset(); removeHud(); return; }
+      if (ct && !/^(video\/|audio\/|application\/octet-stream|binary\/octet-stream|application\/mp4)/.test(ct)) { S.active = false; reset(); removeHud(); note('跳过: Content-Type 非视频(' + ct + ')'); return; }
       var total = headerTotal(r);
       if (r.status !== 206 && r.status !== 200) { cancel('预载失败: HTTP ' + r.status); return; }
       if (r.status === 206 && !total) { cancel('预载失败: 读不到文件大小'); return; }
@@ -1282,6 +1286,7 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     S.parts = null;
     if (blob.size !== S.total) { cancel('预载校验失败: 大小 ' + blob.size + ' ≠ ' + S.total); return; }
     S.blobUrl = URL.createObjectURL(blob);
+    note('已完成，已切换本地 blob 源');
     swapToBlob();
   }
 
@@ -1331,19 +1336,28 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     return ba >= 200 * 100 ? best : null;   // 跳过缩略图/广告小窗
   }
 
-  var lastChecked = '';
+  var lastChecked = '', lastNote = '';
+  function noteOnce(s) { if (s !== lastNote) { lastNote = s; note(s); } }
   setInterval(function () {
     try {
       var v = pickVideo();
-      if (!v) return;
+      if (!v) {
+        if (!S.active && !S.swapped && document.getElementsByTagName('video').length) noteOnce('跳过: 没有足够大的视频(需≥200x100)');
+        return;
+      }
       var src = v.currentSrc || v.src || '';
-      if (!/^https?:\/\//.test(src)) return;          // blob:/MSE 流不处理
-      if (/\.(m3u8|mpd|ts|m4s)(\?|#|$)/i.test(src)) return;
+      if (!/^https?:\/\//.test(src)) {
+        if (S.active || S.swapped) return;
+        if (/^blob:/.test(src)) noteOnce('跳过: MSE(blob) 分片流不支持整段预载');
+        else noteOnce('跳过: 暂无直链地址');
+        return;
+      }
+      if (/\.(m3u8|mpd|ts|m4s)(\?|#|$)/i.test(src)) { if (!S.active) noteOnce('跳过: 播放列表类 URL(m3u8/mpd)'); return; }
       if (src === S.src && (S.active || S.swapped)) return;
       if (src === lastChecked && !S.active) return;
-      if (!autoPreloadOn()) return;
+      if (!autoPreloadOn()) { noteOnce('关闭: 自动预载已关(本网站或全局)'); return; }
       lastChecked = src;
-      if (document.visibilityState === 'hidden') return;
+      if (document.visibilityState === 'hidden') { noteOnce('等待: 页面在后台，可见后开始'); return; }
       startPreload(v, src);
     } catch (e) {}
   }, 600);
@@ -1394,7 +1408,10 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       try {
         var tg = e && e.target;
         if (tg && tg !== uw && tg !== window && tg.tagName && /^(SCRIPT|LINK|IMG)$/.test(tg.tagName)) {
-          push('资源加载失败', tg.tagName + ' ' + String(tg.src || tg.href || '').slice(0, 130));
+          var ru = String(tg.src || tg.href || '');
+          var third = false;
+          try { third = /^https?:\/\//.test(ru) && new URL(ru).hostname !== location.hostname; } catch (x) {}
+          push(third ? '第三方资源失败(非脚本依赖)' : '本站资源加载失败', tg.tagName + ' ' + ru.slice(0, 130));
           return;
         }
         push('JS错误', (e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno);
@@ -1445,6 +1462,8 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
         duration: isFinite(vv.duration) ? +vv.duration.toFixed(1) : String(vv.duration),
         rate: vv.playbackRate, res: (vv.videoWidth || 0) + 'x' + (vv.videoHeight || 0),
         ahead: +Math.max(0, end - vv.currentTime).toFixed(1),
+        buffered: (function () { var rs = []; for (var bi = 0; bi < b.length; bi++) rs.push(b.start(bi).toFixed(1) + '~' + b.end(bi).toFixed(1)); return rs.join(', ') || '空'; })(),
+        dropped: (function () { try { var q = vv.getVideoPlaybackQuality && vv.getVideoPlaybackQuality(); return q ? q.droppedVideoFrames + '/' + q.totalVideoFrames : '?'; } catch (e) { return '?'; } })(),
         preload: vv.preload, inShadow: !!(vv.getRootNode && vv.getRootNode() instanceof ShadowRoot)
       };
     }
@@ -1468,7 +1487,24 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       app: { inited: !!(typeof app !== 'undefined' && app.timer), vCount: (app && app.vList && app.vList.length) || 0, findMV: !!(app && app.findMV), mvShell: shell, rawProps: (app && app.rawProps && app.rawProps.size) || 0, bodyReady: !!by },
       video: videoInfo,
       hotkeys: { count: (typeof actList !== 'undefined' && actList.size) || 0, keys: keys },
-      preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; return GM_getValue('autoPreload', true) !== false; } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      preload: { auto: (function () { try { var map = GM_getValue('preloadHosts', {}); if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, location.hostname)) return !!map[location.hostname]; return GM_getValue('autoPreload', true) !== false; } catch (e) { return '?'; } })(), state: (function () { try { return document.documentElement.getAttribute('data-gm-preload') || '无'; } catch (e) { return '?'; } })(), hud: hud ? hud.textContent.slice(0, 80) : null },
+      playerLibs: (function () {
+        var pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window, r = {};
+        ['Hls', 'dashjs', 'videojs', 'DPlayer', 'Artplayer', 'xgplayer', 'Plyr', 'flvjs', 'mpegts', 'shaka'].forEach(function (k) {
+          try { var x = pw[k]; if (x) r[k] = (x.version || x.VERSION || 'object'); } catch (e) {}
+        });
+        return r;
+      })(),
+      mediaRequests: (function () {
+        try {
+          var es = performance.getEntriesByType('resource') || [], m = [], tb = 0, tt = 0;
+          for (var i = 0; i < es.length; i++) {
+            var e = es[i], nm = e.name || '';
+            if (e.initiatorType === 'video' || e.initiatorType === 'audio' || /\.(m3u8|mpd|ts|m4s|mp4|flv|m4a|aac|webm|key)(\?|$|#)/i.test(nm) || /(segment|frag|chunk|hls|dash)/i.test(nm)) { m.push(e); tb += (e.transferSize || e.encodedBodySize || 0); tt += e.duration || 0; }
+          }
+          return { count: m.length, totalKB: Math.round(tb / 1024), totalMs: Math.round(tt), avgKBps: (tt > 0 && tb > 0) ? Math.round(tb / 1024 / (tt / 1000)) : 0, tail: m.slice(-8).map(function (e) { return Math.round(e.duration) + 'ms ' + Math.round((e.transferSize || e.encodedBodySize || 0) / 1024) + 'KB ' + e.name.replace(/^https?:\/\//, '').replace(/([?&][^=&#]+)=[^&#]*/g, '$1=***').slice(0, 90); }) };
+        } catch (e) { return { error: e.message }; }
+      })(),
       cfg: cfgSafe, playerScripts: pscripts, logs: ring.slice(-45)
     };
   }
@@ -1587,13 +1623,13 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
       '【排障顺序（先对号入座）】',
       '1. [URL 规则匹配] 不匹配或被排除 → 脚本未注入 → 修 @match/@exclude（2.1.0 起有 *://*/*，一般不会发生）。',
       '2. app.inited=false / video=null / 尺寸 0x0 / inShadow=true / err 非空 → 找 video 查找或激活逻辑问题。',
-      '3. 预载问题：preload.auto=false、HUD 不出现、拖动仍卡 → 看 [VIDEO] 源类型（MSE blob 不支持整段预载，仅直链 http 视频支持）、CORS/Content-Type 被拒、HTTP 403 链接过期、体积 > 2.2GB。',
+      '3. 预载问题：先看 preload.state（跳过/关闭原因：MSE blob 分片流不支持整段预载 / 自动预载已关 / Content-Type 非视频 / HTTP 403 / 文件过大 / 视频太小 等）、preload.auto、HUD 是否出现。MSE 分片流站点（blob: 源，如 DPlayer+hls.js、YouTube、B站）不能整段预载；若要优化其缓冲，可考虑 hook 页面 hls.js/dash.js 的缓冲参数（如 maxBufferLength / bufferTimeAtTopQuality），并参考 mediaRequests 的分片大小/耗时估算吞吐。',
       '4. 通用站点热键无效 → 通用模式仅在播放中接管按键（v.paused 时不拦截），确认是否符合预期。',
-      '5. 时间线/JS错误/Promise拒绝/资源加载失败 有异常栈 → 修对应代码。',
+      '5. 时间线/JS错误/Promise拒绝/本站资源加载失败 有异常栈 → 修对应代码；「第三方资源失败(非脚本依赖)」是站点自己的统计/分享脚本被拦，与主脚本无关。',
       '',
       '【硬性规则】',
       '1. 所有修复/适配一律并入 html5-video-tools.user.js，禁止新建独立 .user.js，禁止改文件名（固定链接依赖它）。',
-      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.1.0，例如 2.1.0 → 2.1.1）。',
+      '2. @name 与 @namespace 保持不变（否则管理器会识别成新脚本）；改完必须递增 @version（当前 2.1.1，例如 2.1.1 → 2.1.2）。',
       '3. 保留原作者版权与 MIT 许可声明；不要删已有站点 @match / router 适配；保持脚本自包含（不要重新引入 @require 外部库）。',
       '4. 需要跨域请求用 GM_xmlhttpRequest（脚本已 @grant GM_xmlhttpRequest、@connect *）。',
       '',
@@ -1626,12 +1662,22 @@ if (!router[u] && !cfg.isNumURL) cfg.isNumURL = /[_\W]\d+(\/|\.[a-z]{3,8})?$/.te
     var ap = snap.app || {};
     L('app', 'inited=' + ap.inited + ' vCount=' + ap.vCount + ' findMV=' + ap.findMV + ' mvShell=' + (ap.mvShell || 'null') + ' rawProps=' + ap.rawProps + ' bodyReady=' + ap.bodyReady);
     var vd = snap.video;
-    if (vd) L('video', 'connected=' + vd.connected + ' ' + vd.size + ' ' + vd.srcType + ' src=' + short(vd.src, 110) + ' rs=' + vd.readyState + ' ns=' + vd.networkState + ' paused=' + vd.paused + ' err=' + vd.error + ' current=' + vd.currentTime + '/' + vd.duration + ' rate=' + vd.rate + ' res=' + vd.res + ' ahead=' + vd.ahead + 's preload=' + vd.preload + ' inShadow=' + vd.inShadow);
+    if (vd) {
+      L('video', 'connected=' + vd.connected + ' ' + vd.size + ' ' + vd.srcType + ' src=' + short(vd.src, 110) + ' rs=' + vd.readyState + ' ns=' + vd.networkState + ' paused=' + vd.paused + ' err=' + vd.error + ' current=' + vd.currentTime + '/' + vd.duration + ' rate=' + vd.rate + ' res=' + vd.res + ' ahead=' + vd.ahead + 's preload=' + vd.preload + ' inShadow=' + vd.inShadow);
+      L('video-2', 'buffered=' + vd.buffered + ' | dropped=' + vd.dropped + ' | preloaded=' + vd.preloaded);
+    }
     else L('video', 'null（脚本还没找到 video 元素）');
     var hk = snap.hotkeys || {};
     L('热键', 'count=' + hk.count + ' keys=' + short(hk.keys, 200));
     var pl = snap.preload || {};
-    L('预载', 'auto=' + pl.auto + ' hud=' + (pl.hud || 'null'));
+    L('预载', 'auto=' + pl.auto + ' state=' + (pl.state || '无') + ' hud=' + (pl.hud || 'null'));
+    L('页面播放器库', JSON.stringify(snap.playerLibs || {}));
+    var mr = snap.mediaRequests || {};
+    if (mr.error) L('媒体请求', '采集失败: ' + mr.error);
+    else {
+      L('媒体请求(ResourceTiming)', 'count=' + mr.count + ' total=' + mr.totalKB + 'KB/' + mr.totalMs + 'ms' + (mr.avgKBps ? ' avg≈' + mr.avgKBps + 'KB/s' : '') + '（进行中的请求不计；跨域大小可能为 0）');
+      (mr.tail || []).forEach(function (ln) { out.push('  REQ ' + ln); });
+    }
     L('cfg', JSON.stringify(snap.cfg || {}));
     L('页面播放器脚本', (snap.playerScripts || []).join(' | ') || '无');
     out.push('--- 事件时间线与日志（最近 ' + ((snap.logs || []).length) + ' 条）---');

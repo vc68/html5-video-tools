@@ -39,6 +39,7 @@ https://raw.githubusercontent.com/vc68/html5-video-tools/main/html5-video-tools.
 
 ## 更新记录
 
+- **2.1.1**：诊断报告增强——新增 `preload.state`（预载状态/跳过原因，写在 `<html data-gm-preload>`）、`页面播放器库`（Hls/dashjs/videojs/DPlayer/xgplayer/shaka…）、`媒体请求(ResourceTiming)`（条数/总量/耗时/平均 KB/s/最近 8 条）、`video-2`（缓冲区间/掉帧/preloaded 标记，区分「直链→已换本地 blob」与原始「MSE(blob)」）；资源失败区分「第三方资源失败(非脚本依赖)」与「本站资源加载失败」；提示词排障顺序同步更新
 - **2.1.0**
   - `@match *://*/*` 全站注入；非 router 站点走通用模式（出现 video 才激活，热键仅播放中接管，双击仅视频区域生效）
   - 去掉 Vue / jQuery `@require`（改用内置事件总线与原生 DOM 操作），脚本自包含
