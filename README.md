@@ -1,5 +1,7 @@
 # HTML5视频播放工具（镜像仓库）
 
+GitHub 仓库：<https://github.com/vc68/html5-video-tools>
+
 本仓库是 Greasy Fork 上油猴脚本 **HTML5视频播放工具** 的一份源码镜像，版权归原作者所有，按 MIT 许可证分发。
 
 - 原作者：xinggsf（Greasy Fork 用户 7036）
